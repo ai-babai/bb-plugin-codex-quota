@@ -15,7 +15,9 @@ type Source = {
 };
 
 const sources = new Map<string, Source>();
-const resolving = new Map<string, Promise<string | null>>();
+type Resolution = { sourceKey: string | null; coordinator: LocationResolution; revision: number; refresh: boolean };
+type LocationResolution = { members: Set<QuotaSubscription>; revision: number; pending?: Promise<Resolution> };
+const locations = new Map<string, LocationResolution>();
 type Unresolved = { members: Set<QuotaSubscription>; timer?: number; interval?: number };
 const unresolved = new Map<string, Unresolved>();
 const retentionMs = 5 * 60_000;
@@ -84,14 +86,26 @@ function schedule(source: Source) {
   }, interval * 1000);
 }
 
+function locationFor(location: QuotaLocation) {
+  const key = quotaLocationKey(location);
+  let coordinator = locations.get(key);
+  if (!coordinator) {
+    coordinator = { members: new Set(), revision: 0 };
+    locations.set(key, coordinator);
+  }
+  return coordinator;
+}
+
 function resolveSource(member: QuotaSubscription, force = false) {
-  const key = quotaLocationKey(member.location);
-  let pending = force ? undefined : resolving.get(key);
+  const coordinator = locationFor(member.location);
+  let pending = force ? undefined : coordinator.pending;
   if (!pending) {
-    pending = member.rpc.call("resolveSource", member.location).then(result => result.sourceKey).catch(() => null);
-    resolving.set(key, pending);
+    const revision = ++coordinator.revision;
+    pending = member.rpc.call("resolveSource", member.location).then(result => result.sourceKey).catch(() => null)
+      .then(sourceKey => ({ sourceKey, coordinator, revision, refresh: force }));
+    coordinator.pending = pending;
     const current = pending;
-    void pending.finally(() => { if (resolving.get(key) === current) resolving.delete(key); });
+    void pending.finally(() => { if (coordinator.pending === current) coordinator.pending = undefined; });
   }
   return pending;
 }
@@ -111,12 +125,12 @@ function read(source: Source, member: QuotaSubscription, refresh: boolean) {
 }
 
 async function revalidate(members: QuotaSubscription[], force: boolean, valid: () => boolean) {
-  const reads = new Map<string, Promise<string | null>>();
+  const reads = new Map<string, Promise<Resolution>>();
   await Promise.all(members.map(async member => {
     const key = quotaLocationKey(member.location);
     let pending = reads.get(key);
     if (!pending) { pending = resolveSource(member, force); reads.set(key, pending); }
-    await member.resolve(pending, valid);
+    await member.resolve(pending, valid, true);
   }));
 }
 
@@ -142,8 +156,8 @@ async function readGroups(members: QuotaSubscription[], refresh: boolean) {
   }
   const failures = new Map<Source, Quota>();
   await Promise.all([...groups].map(async ([source, group]) => {
-    const confirmed = group.some(member => member.confirmedStartup);
-    for (const member of group) member.confirmedStartup = false;
+    const confirmed = [...source.members].some(member => member.confirmedStartup);
+    for (const member of source.members) member.confirmedStartup = false;
     const result = await read(source, group[0], refresh || confirmed);
     if (result && (!result.account || result.error)) failures.set(source, result);
   }));
@@ -281,12 +295,42 @@ export class QuotaSubscription {
     else this.publish();
   }
 
-  async resolve(pending: Promise<string | null>, valid: () => boolean) {
+  async resolve(pending: Promise<Resolution>, valid: () => boolean, sharedRead = false) {
     const version = ++this.identityVersion;
-    const key = await pending;
+    const resolution = await pending;
     if (!this.active || version !== this.identityVersion || !valid()) return false;
-    this.attach(key);
-    return key !== null;
+    if (locations.get(quotaLocationKey(this.location)) !== resolution.coordinator) return false;
+    if (resolution.coordinator.revision !== resolution.revision) return false;
+    this.attach(resolution.sourceKey);
+    if (resolution.sourceKey) {
+      this.syncLocationMembers(resolution);
+      if (!sharedRead) await this.startLocation(resolution);
+    }
+    return resolution.sourceKey !== null;
+  }
+
+  private syncLocationMembers({ coordinator, sourceKey }: Resolution) {
+    for (const member of coordinator.members) {
+      if (member === this || !member.active) continue;
+      member.generation++;
+      member.identityVersion++;
+      member.cancelRetry();
+      member.waiting = false;
+      member.attach(sourceKey);
+    }
+  }
+
+  private startLocation({ coordinator, sourceKey, refresh }: Resolution) {
+    const members = [...coordinator.members].filter(member => member.active && member.source?.key === sourceKey);
+    const starter = members.find(member => member.confirmedStartup) ?? members[0];
+    return starter?.startSource(refresh);
+  }
+
+  private cancelRetry() {
+    if (!this.retry) return;
+    window.clearTimeout(this.retry.timer);
+    this.retry.finish();
+    this.retry = undefined;
   }
 
   private detach() {
@@ -318,15 +362,13 @@ export class QuotaSubscription {
 
   async load(refresh = false) {
     const generation = ++this.generation;
-    if (this.retry) { window.clearTimeout(this.retry.timer); this.retry.finish(); this.retry = undefined; }
+    this.cancelRetry();
     this.waiting = true;
     this.publish();
     try {
       if (this.source) await runTask(this.source, refresh, true);
       else {
         await this.locate(generation, refresh);
-        if (!this.active || generation !== this.generation || !this.source) return;
-        await this.startSource(refresh);
       }
     } finally {
       if (this.active && generation === this.generation) { this.waiting = false; this.publish(); }
@@ -355,6 +397,8 @@ export class QuotaSubscription {
   private resume() { if (!document.hidden) void this.load(); }
 
   subscribe(notify: () => void) {
+    const coordinator = locationFor(this.location);
+    coordinator.members.add(this);
     this.listeners.add(notify);
     this.active = true;
     void this.load();
@@ -366,9 +410,12 @@ export class QuotaSubscription {
       for (const check of this.idleChecks) check();
       this.generation++;
       this.identityVersion++;
-      if (this.retry) { window.clearTimeout(this.retry.timer); this.retry.finish(); this.retry = undefined; }
+      this.cancelRetry();
       this.detach();
       scheduleUnresolved(this, false);
+      coordinator.members.delete(this);
+      const key = quotaLocationKey(this.location);
+      if (!coordinator.members.size && locations.get(key) === coordinator) locations.delete(key);
       window.removeEventListener("focus", this.resume);
       document.removeEventListener("visibilitychange", this.resume);
     };
