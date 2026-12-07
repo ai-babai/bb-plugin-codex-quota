@@ -9,7 +9,7 @@ type Request = { refresh: boolean; promise: Promise<Quota | null> };
 type Task = { refresh: boolean; promise: Promise<void>; phase: "resolve" | "read" | "wait" };
 type Source = {
   key: string; data: Quota | null; now: number; members: Set<QuotaSubscription>;
-  request?: Request; task?: Task; confirmed: boolean; lastThreadId?: string; idleSince: number;
+  request?: Request; task?: Task; confirmed: boolean; idleSince: number;
   clock?: number; poll?: number; interval?: number;
   wait?: { timer: number; finish: () => void };
 };
@@ -243,12 +243,10 @@ function snapshotFor(source: Source | null, waiting: boolean): QuotaSnapshot {
   return { data: source.data, sourceKey: source.key, now: source.now, loading: source.data === null && busy };
 }
 
+/** Each subscription gets one fresh read when an indicator first shows it; polling keeps it current. */
 function claimStartup(member: QuotaSubscription, source: Source) {
-  if (!member.options.confirmedProvider || member.location.providerId !== "codex") return false;
-  const threadId = "threadId" in member.location ? member.location.threadId : undefined;
-  const differentThread = Boolean(threadId && source.lastThreadId && threadId !== source.lastThreadId);
-  if (threadId) source.lastThreadId = threadId;
-  const needed = !source.confirmed || differentThread;
+  if (!member.options.confirmedProvider) return false;
+  const needed = !source.confirmed;
   source.confirmed = true;
   return needed;
 }

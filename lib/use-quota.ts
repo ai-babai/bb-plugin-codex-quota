@@ -18,9 +18,11 @@ function registryFor(rpc: QuotaRpc) {
   return registry;
 }
 
-function readProviders(rpc: QuotaRpc, registry: Registry) {
-  if (registry.providers || registry.pending) return;
+function readProviders(rpc: QuotaRpc, registry: Registry, again = false) {
+  if ((registry.providers && !again) || registry.pending) return;
   registry.pending = rpc.call("listProviders", {}).then(({ providers }) => {
+    // Subscriptions come and go with other plugins; keep the old list when nothing changed.
+    if (JSON.stringify(providers) === JSON.stringify(registry.providers)) return;
     registry.providers = providers;
     for (const notify of registry.listeners) notify();
   }).catch(() => {
@@ -29,15 +31,14 @@ function readProviders(rpc: QuotaRpc, registry: Registry) {
 }
 
 /** Share successful discovery and in-flight reads within this plugin client. */
-export function useQuotaProviders(selectionKey?: string, enabled = true) {
+export function useQuotaProviders(selectionKey?: string) {
   const rpc = useRpc<typeof rpcContract>();
   const connection = useRealtimeConnectionState();
   const registry = registryFor(rpc);
   const [, changed] = useState(0);
   useEffect(() => {
-    if (!enabled) return;
     const notify = () => changed(value => value + 1);
-    const resume = () => { if (!document.hidden) readProviders(rpc, registry); };
+    const resume = () => { if (!document.hidden) readProviders(rpc, registry, true); };
     registry.listeners.add(notify);
     readProviders(rpc, registry);
     window.addEventListener("focus", resume);
@@ -47,7 +48,7 @@ export function useQuotaProviders(selectionKey?: string, enabled = true) {
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [rpc, registry, connection, selectionKey, enabled]);
+  }, [rpc, registry, connection, selectionKey]);
   return registry.providers ?? noProviders;
 }
 

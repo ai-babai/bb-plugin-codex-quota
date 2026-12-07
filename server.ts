@@ -5,6 +5,7 @@ import {
   quotaReadingSchema, type QuotaAdapter, type QuotaCollector, type QuotaReading, type QuotaScope, type QuotaSourceIdentity,
 } from "./lib/quota-adapter";
 import { quotaAdapters } from "./lib/quota-adapters";
+import { listMethod, listResources, usageCollector } from "./lib/provider-usage";
 import { resetContract } from "./lib/reset-contract";
 
 export type { QuotaWindow } from "./lib/quota-adapter";
@@ -12,6 +13,7 @@ export type { QuotaWindow } from "./lib/quota-adapter";
 const quotaProviderSchema = z.object({
   id: z.string(),
   label: z.string(),
+  brand: z.string(),
   capabilities: z.object({ resets: z.boolean() }),
 });
 export type QuotaProvider = z.infer<typeof quotaProviderSchema>;
@@ -38,17 +40,66 @@ export const rpcContract = defineRpcContract({
 
 type RegisteredCollector = { provider: QuotaProvider; collector: QuotaCollector };
 type QuotaTarget = RegisteredCollector & { scope: QuotaScope };
+type Registry = ReturnType<typeof createRegistry>;
 
-function registerCollectors(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
+/** A provider's own usage plugin keeps the bare provider ID; any other publisher is namespaced. */
+function subscriptionId(pluginId: string, providerId: string) {
+  return pluginId === `provider-${providerId}` ? providerId : `${pluginId}:${providerId}`;
+}
+
+/**
+ * Collectors written for this plugin come first. Every other account published through BB's
+ * `provider-usage.v1` contract joins automatically, so a new provider needs no code here.
+ */
+function createRegistry(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
   const collectors = new Map<string, RegisteredCollector>();
   for (const adapter of adapters) {
-    const { id, label } = adapter;
+    const { id, label, brand = id } = adapter;
     if (collectors.has(id)) throw new Error(`Duplicate quota provider: ${id}`);
     const collector = adapter.create(bb);
-    const provider = { id, label, capabilities: { resets: Boolean(collector.readAvailableResets) } };
+    const provider = { id, label, brand, capabilities: { resets: Boolean(collector.readAvailableResets) } };
     collectors.set(id, { collector, provider });
   }
-  return collectors;
+
+  // Concurrent lookups after a restart share one discovery pass.
+  let pending: Promise<void> | null = null;
+  function discover(signal?: AbortSignal) {
+    pending ??= scan(signal).finally(() => { pending = null; });
+    return pending;
+  }
+
+  async function scan(signal?: AbortSignal) {
+    let methods: { pluginId: string }[];
+    try {
+      methods = await bb.sdk.plugins.experimental_discoverRpc({ method: listMethod, signal });
+    } catch { return; }
+    for (const pluginId of new Set(methods.map(method => method.pluginId))) {
+      let resources;
+      try {
+        ({ resources } = await listResources(bb, pluginId, signal));
+      } catch { continue; }
+      for (const resource of resources) {
+        const id = subscriptionId(pluginId, resource.providerId);
+        if (collectors.has(id)) continue;
+        const source = { pluginId, providerId: resource.providerId };
+        collectors.set(id, {
+          provider: { id, label: resource.label ?? resource.providerId, brand: resource.providerId, capabilities: { resets: false } },
+          collector: usageCollector(bb, source, resource.label ?? resource.providerId),
+        });
+      }
+    }
+  }
+
+  return {
+    async list(signal?: AbortSignal) {
+      await discover(signal);
+      return [...collectors.values()].map(({ provider }) => provider);
+    },
+    async get(id: string, signal?: AbortSignal) {
+      if (!collectors.has(id)) await discover(signal);
+      return collectors.get(id);
+    },
+  };
 }
 
 async function resolveEnvironmentTarget(
@@ -59,18 +110,35 @@ async function resolveEnvironmentTarget(
   return hostId ? { ...registered, scope: { ...scope, hostId } } : null;
 }
 
+// A queued first turn can have a selected machine before BB creates its environment.
+// The dispatch context supplies that machine even when a different plugin holds the turn.
+function observePendingHosts(bb: BbPluginApi) {
+  const hosts = new Map<string, string>();
+  bb.experimental_hooks.on("message.dispatch", ({ thread, host }) => {
+    if (thread.status === "pending" && !thread.environmentId && host) hosts.set(thread.id, host.id);
+    else hosts.delete(thread.id);
+    return { action: "proceed" };
+  });
+  for (const event of ["thread.active", "thread.failed", "thread.archived", "thread.deleted"] as const) {
+    bb.events.on(event, ({ thread }) => { hosts.delete(thread.id); });
+  }
+  return hosts;
+}
+
+// Any subscription can be read for a chat: the chat only supplies the machine.
 async function resolveTarget(
-  bb: BbPluginApi, collectors: ReadonlyMap<string, RegisteredCollector>, location: QuotaLocation,
+  bb: BbPluginApi, registry: Registry, location: QuotaLocation, pendingHosts: ReadonlyMap<string, string>, signal: AbortSignal,
 ): Promise<QuotaTarget | null> {
   if ("threadId" in location) {
     const { threadId, providerId } = location;
     const thread = await bb.sdk.threads.get({ threadId });
-    if (!thread.providerId || !thread.environmentId) return null;
-    if (providerId !== undefined && providerId !== thread.providerId) return null;
-    return resolveEnvironmentTarget(bb, collectors.get(thread.providerId), { threadId, environmentId: thread.environmentId });
+    const registered = await registry.get(providerId ?? thread.providerId, signal);
+    if (thread.environmentId) return resolveEnvironmentTarget(bb, registered, { threadId, environmentId: thread.environmentId });
+    const hostId = pendingHosts.get(threadId);
+    return registered && hostId ? { ...registered, scope: { threadId, hostId } } : null;
   }
 
-  const registered = collectors.get(location.providerId ?? "codex");
+  const registered = await registry.get(location.providerId ?? "codex", signal);
   if ("environmentId" in location) return resolveEnvironmentTarget(bb, registered, { environmentId: location.environmentId });
   return registered ? { ...registered, scope: { hostId: location.hostId } } : null;
 }
@@ -101,8 +169,9 @@ export function createQuotaPlugin(adapters: readonly QuotaAdapter[]) {
 }
 
 function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
-  const collectors = registerCollectors(bb, adapters);
+  const registry = createRegistry(bb, adapters);
   const sourceSecret = randomBytes(32);
+  const pendingHosts = observePendingHosts(bb);
   bb.settings.define({
     showInChat: { type: "boolean", label: "Show in chat", default: true },
     showInSidebar: { type: "boolean", label: "Show in left sidebar", default: true },
@@ -110,6 +179,18 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
       type: "number", label: "Auto-refresh interval (seconds)", default: 120,
       description: "Poll while the thread is visible. Set to 0 to turn off the timer.",
       experimental_schema: z.int().min(0).max(Math.floor(2_147_483_647 / 1000)),
+    },
+    ringWindows: {
+      type: "string", label: "Limits in the ring", default: "",
+      description: "Chosen in the ring's settings. A JSON list of up to four subscription/limit keys; empty shows the first limit of up to two subscriptions.",
+    },
+    ringColors: {
+      type: "string", label: "Limit colours", default: "",
+      description: "Chosen in the indicator's settings. A JSON object from limit key to a palette colour.",
+    },
+    indicator: {
+      type: "select", label: "Indicator", options: ["ring", "columns"],
+      experimental_optionLabels: { ring: "Ring", columns: "Columns" }, default: "ring",
     },
     refreshOnHover: { type: "boolean", label: "Refresh when hovering over the ring", default: true },
     refreshOnPress: { type: "boolean", label: "Refresh when pressing the ring", default: true },
@@ -122,10 +203,10 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
     },
   });
   bb.rpc.register(rpcContract, {
-    listProviders: () => ({ providers: [...collectors.values()].map(({ provider }) => provider) }),
+    listProviders: async (_input, { experimental_signal: signal }) => ({ providers: await registry.list(signal) }),
     resolveSource: async (location, { experimental_signal: signal }) => {
       try {
-        const target = await resolveTarget(bb, collectors, location);
+        const target = await resolveTarget(bb, registry, location, pendingHosts, signal);
         if (!target) return { sourceKey: null };
         const source = await lookupSource(target, signal);
         return { sourceKey: sourceKeyFor(sourceSecret, target, source) };
@@ -135,7 +216,7 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
     },
     availableResets: async ({ includeExpiries = false, expectedSourceKey, ...location }, { experimental_signal: signal }) => {
       try {
-        const target = await resolveTarget(bb, collectors, location);
+        const target = await resolveTarget(bb, registry, location, pendingHosts, signal);
         if (!target?.collector.readAvailableResets) return { count: null };
         const source = expectedSourceKey === undefined ? undefined : await lookupSource(target, signal);
         if (!matchesSource(sourceSecret, target, expectedSourceKey, source)) return { count: null };
@@ -151,7 +232,7 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
     },
     quota: async ({ refresh, expectedSourceKey, ...location }, { experimental_signal: signal }): Promise<Quota> => {
       try {
-        const target = await resolveTarget(bb, collectors, location);
+        const target = await resolveTarget(bb, registry, location, pendingHosts, signal);
         if (!target) return { account: null, error: "unavailable" };
         const result = await target.collector.readQuota({ ...target.scope, refresh, signal });
         if (!matchesSource(sourceSecret, target, expectedSourceKey, result.source)) {

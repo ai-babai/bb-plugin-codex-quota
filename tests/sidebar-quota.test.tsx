@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ComposerSelection, PluginAppBuilder, PluginComposerApi } from "@get-bb/plugin-sdk/app";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { QuotaLocation } from "../server";
+import type { QuotaScope } from "../lib/subscriptions";
 
 const state = vi.hoisted(() => ({
   settings: {} as Record<string, boolean>,
@@ -49,7 +49,7 @@ function rail(mobile = false) {
 
 function showQuota() {
   let Overlay: ComponentType = () => null;
-  const Quota = ({ location }: { location: QuotaLocation }) => <button aria-label="Quota">{JSON.stringify(location)}</button>;
+  const Quota = ({ scope }: { scope: QuotaScope }) => <button aria-label="Quota">{JSON.stringify(scope)}</button>;
   const register = vi.fn(({ component }: { component: ComponentType }) => { Overlay = component; });
   registerSidebarQuota({ slots: { experimental_appOverlay: register } } as unknown as PluginAppBuilder, Quota);
   expect(register).toHaveBeenCalledWith(expect.objectContaining({ id: "sidebar-quota" }));
@@ -76,7 +76,7 @@ it("places one shared control above Settings by default, independently of the ch
   expect(anchor.nextElementSibling).toBe(layout.settings);
   expect(layout.footer.style.flexDirection).toBe("column");
   expect(anchor.getAttribute("data-bb-plugin")).toBe("codex-quota");
-  expect(anchor.textContent).toBe('{"threadId":"main","providerId":"codex"}');
+  expect(anchor.textContent).toBe('{"threadId":"main"}');
   expect(state.sdk.threads.get).not.toHaveBeenCalled();
   state.settings.showInSidebar = false;
   view.update();
@@ -130,25 +130,20 @@ it("does not decorate a top-list footer or resolve context while the sidebar is 
   expect(state.sdk.threads.get).not.toHaveBeenCalled();
 });
 
-it("uses the single Codex side composer on a non-Codex main page and rejects ambiguous sides", async () => {
+it("follows the focused composer's chat whatever provider it uses", async () => {
   rail();
   select({ providerId: "other" });
-  state.composers = [{ scope: { kind: "thread", threadId: "side" }, selection: { providerId: "codex" } } as PluginComposerApi];
-  const view = showQuota();
-  expect((await screen.findByRole("button", { name: "Quota" })).textContent).toBe('{"threadId":"side","providerId":"codex"}');
-  state.composers = [...state.composers, { scope: { kind: "thread", threadId: "another" }, selection: { providerId: "codex" } } as PluginComposerApi];
-  state.sdk.threads.get.mockResolvedValue({ providerId: "other", environmentId: "known-environment" });
-  view.update();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Quota" }).textContent).toBe('{"environmentId":"known-environment","providerId":"codex"}'));
+  expect((await (async () => { showQuota(); return screen.findByRole("button", { name: "Quota" }); })()).textContent).toBe('{"threadId":"main"}');
+  expect(state.sdk.threads.get).not.toHaveBeenCalled();
 });
 
-it("shows Codex quota of an explicitly selected environment on a non-Codex new chat", async () => {
+it("shows the limits of an explicitly selected machine on a new chat of any provider", async () => {
   rail();
   state.context.threadId = null;
   state.composer.scope = { kind: "new-thread", projectId: null };
   select({ providerId: "other", environment: { type: "host", hostId: "selected-machine", workspace: { type: "unmanaged", path: null } } });
   const view = showQuota();
-  expect((await screen.findByRole("button", { name: "Quota" })).textContent).toBe('{"hostId":"selected-machine","providerId":"codex"}');
+  expect((await screen.findByRole("button", { name: "Quota" })).textContent).toBe('{"hostId":"selected-machine"}');
   select({ providerId: "other", environment: { type: "host", workspace: { type: "unmanaged", path: null } } });
   view.update();
   expect(screen.queryByRole("button", { name: "Quota" })).toBeNull();
@@ -156,21 +151,16 @@ it("shows Codex quota of an explicitly selected environment on a non-Codex new c
   expect(state.sdk.threads.get).not.toHaveBeenCalled();
 });
 
-it("does not flash the previous environment or accept a late route response", async () => {
+it("moves to the next chat at once and hides on a page without a chat or machine", async () => {
   rail();
-  select({ providerId: "other" });
-  let resolveOld!: (value: unknown) => void;
-  state.sdk.threads.get.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
   const view = showQuota();
-  await waitFor(() => expect(state.sdk.threads.get).toHaveBeenCalledWith({ threadId: "main" }));
+  expect((await screen.findByRole("button", { name: "Quota" })).textContent).toBe('{"threadId":"main"}');
   state.context.threadId = "next";
-  state.composer.scope = { kind: "thread", threadId: "next" };
-  state.sdk.threads.get.mockResolvedValue({ providerId: "other", environmentId: "next-env" });
+  state.composer = { ...state.composer, scope: { kind: "thread", threadId: "next" } };
   view.update();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Quota" }).textContent).toBe('{"environmentId":"next-env","providerId":"codex"}'));
-  resolveOld({ providerId: "other", environmentId: "previous-env" });
-  await waitFor(() => expect(screen.getByRole("button", { name: "Quota" }).textContent).toBe('{"environmentId":"next-env","providerId":"codex"}'));
+  expect(screen.getByRole("button", { name: "Quota" }).textContent).toBe('{"threadId":"next"}');
   state.context.threadId = null;
+  state.composer = { ...state.composer, scope: { kind: "new-thread", projectId: null }, selection: { providerId: "codex" } };
   view.update();
   expect(screen.queryByRole("button", { name: "Quota" })).toBeNull();
 });

@@ -1,19 +1,22 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { renderSlot, type RenderSlotOptions } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
 import { QuotaPopover } from "../lib/quota-popover";
-import { QuotaSettingsCard, type QuotaSettingsSurface } from "../lib/quota-settings";
+import { QuotaSettingsCard, type QuotaSettingsSurface, type RingSettings } from "../lib/quota-settings";
+import { tone, type ColorId } from "../lib/subscription-style";
 
 const notify = vi.hoisted(() => ({ success: vi.fn() }));
 vi.mock("sonner", () => ({ toast: notify }));
 
-function Card({ surface }: { surface?: QuotaSettingsSurface }) {
+const noLimits: RingSettings = { options: [], chosen: [], colors: {} };
+
+function Card({ surface, ring = noLimits }: { surface?: QuotaSettingsSurface; ring?: RingSettings }) {
   return <>
     <textarea aria-label="Composer" />
     <QuotaPopover label="Quota ring" title="Codex quota" onRefresh={() => {}} trigger="65%">
-      <QuotaSettingsCard surface={surface}>{settingsButton => <>
+      <QuotaSettingsCard surface={surface} ring={ring}>{settingsButton => <>
         <div className="flex items-center">{settingsButton}<h3>Codex · Pro</h3></div>
         <p>Weekly: 65% left</p>
         <button type="button">Details</button>
@@ -236,4 +239,42 @@ it("does not toast an unsuccessful hide and lets keyboard users retry", async ()
   act(() => retry.focus());
   await act(async () => fireEvent.click(retry, { detail: 0 }));
   expect(notify.success).toHaveBeenCalledTimes(1);
+});
+
+it("chooses up to four limits, the indicator style and a limit's colour, and saves only what changed", async () => {
+  const provider = (id: string, label: string, brand: string) => ({ id, label, brand, capabilities: { resets: false } });
+  const codex = provider("codex", "Codex", "codex");
+  const claude = provider("relay:claude-code", "Claude", "claude-code");
+  const option = (owner: typeof codex, id: string, label: string, color: ColorId) => ({
+    key: `${owner.id}/${id}`, provider: owner, label, remaining: 50, tone: tone(color), brandTone: tone(color),
+    window: { id, kind: "weekly" as const, label, remaining: 50, resetsAt: null },
+  });
+  const options = [option(codex, "five-hour", "5 hours", "blue"), option(codex, "weekly", "Weekly", "blue"),
+    option(claude, "five-hour", "5 hours", "terracotta"), option(claude, "weekly", "Weekly", "terracotta"),
+    option(claude, "weekly-fable", "Weekly · Fable", "terracotta")];
+  const ring: RingSettings = { options, chosen: ["codex/weekly", "relay:claude-code/five-hour"], colors: {} };
+  const persisted = { language: "en" };
+  const updateSettings = vi.fn(async ({ values }: { pluginId: string; values: Record<string, unknown> }) => {
+    Object.assign(persisted, values);
+    return { ok: true as const, schema: {}, values: { ...persisted } };
+  });
+  renderSlot({ component: Card }, { ring }, { pluginId: "codex-quota", settings: persisted, sdk: { plugins: { updateSettings } } });
+  openSettings(screen.getByRole("button", { name: "Quota ring" }));
+
+  const claudeGroup = within(screen.getByRole("group", { name: "Claude" }));
+  expect(screen.getByText("2 of 4")).toBeTruthy();
+  fireEvent.click(claudeGroup.getByRole("checkbox", { name: "Weekly · Fable" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Codex" })).getByRole("checkbox", { name: "5 hours" }));
+  expect((claudeGroup.getByRole("checkbox", { name: "Weekly" }) as HTMLInputElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: /Columns/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Colour: Weekly · Fable" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Plum" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+
+  expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ pluginId: "codex-quota", values: {
+    // The indicator follows the list order, whatever order the boxes were ticked in.
+    ringWindows: JSON.stringify(["codex/five-hour", "codex/weekly", "relay:claude-code/five-hour", "relay:claude-code/weekly-fable"]),
+    ringColors: JSON.stringify({ "relay:claude-code/weekly-fable": "plum" }),
+    indicator: "columns",
+  } });
 });

@@ -1,103 +1,98 @@
-# Codex Quota for BB
+# Codex Quota for BB: Codex and Claude Code usage limits
 
 [Русский](README.ru.md)
 
-Codex Quota shows how much of your OpenAI Codex subscription quota is left and when each limit resets. Select Codex and an existing machine in a new BB chat to check your limits before sending the first message.
+Codex Quota shows how much of your **OpenAI Codex** and **Claude Code** subscription quota is left and when each limit resets, right beside the prompt in BB. One small indicator covers every subscription: 5-hour, weekly and per-model limits, reset countdowns and Codex manual resets. Any other subscription joins through BB's `provider-usage.v1` contract, with no change to this plugin.
 
-<img src="docs/screenshots/pro-weekly-en.png" width="752" alt="Codex Pro card in a BB chat. It shows the weekly quota, its reset countdown, and a lightning bolt with three manual resets">
+<img src="docs/screenshots/hero-en.png" width="900" alt="BB chat with the Codex Quota ring beside the prompt and the card listing Codex Pro and Claude Max limits with reset countdowns">
+
+## Install
+
+Requires BB 0.49+ and Plugin SDK 0.6.132 or later in the 0.x series.
+
+```sh
+bb plugin install 'git:https://github.com/ai-babai/bb-plugin-codex-quota.git@^0.3.0'
+```
+
+Already on 0.2.x? Switch the tracked range. BB keeps your settings.
+
+```sh
+bb plugin update codex-quota --range '^0.3.0'
+```
+
+Each subscription appears once its BB provider reports usage:
+
+- **Codex**: BB's built-in Codex provider, with Codex CLI signed in to a ChatGPT plan that includes Codex on the chat's machine.
+- **Claude Code**: BB's built-in Claude Code provider, signed in to a Claude subscription.
+- **Anything else**: any plugin that publishes `provider-usage.v1`. See [Add a subscription](#add-a-subscription).
+
+## Read the indicator
+
+The indicator sits beside the context meter in every chat, whatever provider the chat uses, and above Settings in the left sidebar. It reads the machine the chat runs on. In a new chat, pick a machine to see its limits before the first message.
+
+<img src="docs/screenshots/pace-en.png" width="900" alt="Three enlarged indicators: a ring split into two halves, three columns, and a ring with four sectors, each with a fill and a band across it">
+
+- **Fill** is the quota left in that limit.
+- **Band** across the fill marks the time left until the reset.
+- **Fill below the band** means the quota is running out faster than the clock.
+
+With two limits the ring splits into a left and a right half that fill from the bottom, like communicating vessels. With three or four, the sectors go clockwise from the top. A grey sector means that limit has no current reading. A spinner means the first reading is loading, and a **?** means no subscription could be read.
+
+Hover over the indicator, tap it on a phone, or focus it and press **Enter** to open the card. Each subscription lists its plan and every limit: what is left, a bar with the same time band, the countdown and the reset time. A weekly limit for one model, such as Opus, is named after it, and the general weekly limit then reads **all models**. For Codex, the lightning bolt shows the available manual resets; hover over or tap it to see when they expire. **Esc** closes the card.
+
+## Choose limits, style and colours
+
+Open the card and select the gear.
+
+1. **Pick the limits.** Tick up to four. Without a choice the indicator shows two: the first limit of each of the first two subscriptions. Sectors follow the order of the list.
+2. **Pick the style.** **Ring** or **Columns**. Each button previews your limits as they will look.
+3. **Pick a colour.** Next to a ticked limit, select its colour dot and choose one of five: terracotta, blue, ochre, plum or sky. Choosing the subscription's own colour restores the default.
+4. Set the refresh **Interval** and where the indicator appears: **Chat**, **Sidebar** or both.
+5. Select **Save**.
+
+<img src="docs/screenshots/customize-en.png" width="900" alt="Indicator settings with ticked limits, the ring and columns styles and the five-colour palette, next to the card in the dark theme">
+
+The five colours were checked against light and dark backgrounds so that any two stay distinguishable. Codex starts blue and Claude starts terracotta. The bars in the card wear the same colours, so the card doubles as the indicator's legend.
 
 <details>
-<summary>Compare with Plus — five-hour and weekly limits</summary>
-
-In this example, 78% of the five-hour quota and 46% of the weekly quota remain. The ring shows the lower value, **46%**.
-
-<img src="marketplace/screenshots/codex-quota/footer-dark.png" width="752" alt="Codex Plus quota card in a BB chat with five-hour and weekly limits and their reset countdowns">
-
-</details>
-
-## Where to see your Codex limits
-
-The teal ring sits beside the context meter in Codex chats and side chats, and above Settings in the left sidebar. A Codex side chat shows the quota for its machine even when the main chat uses another provider.
-
-Hover over the ring to preview each reported limit. The large number is what is left, and every limit uses the same bar. The vertical mark shows how much of the window’s time is left. When the fill extends past it, a larger share of the quota remains than of the time. Below the bar are the countdown and the reset time.
-
-Click the ring to close the preview, then click again to reopen it. With the ring focused, use **Enter** or **Space** to toggle it and **Esc** to close it. While the first reading is loading, the ring shows a spinner. A **?** means quota data is missing, at least 90 minutes old, or awaiting an update after a reset.
-
-The lightning bolt shows the number of available manual resets, including zero. It stays hidden when the count is unknown. If resets are available, hover over or tap the bolt to check their expiry dates without using a reset.
-
-<details>
-<summary>Manual reset expiry dates</summary>
-
-<img src="docs/screenshots/resets-en.png" width="363" alt="Resets tooltip above the lightning bolt in a Codex quota card, listing the expiry date and time of each available manual reset">
-
-</details>
-
-## On your phone
-
-Tap the teal ring in the chat composer or open the left sidebar and tap the ring above Settings. Both show the remaining quota and reset time.
-
-<img src="marketplace/screenshots/codex-quota/mobile-en.png" width="640" alt="Mobile BB with the quota ring in the chat composer and the Codex Pro card open in the left sidebar">
-
-## Quick settings
-
-Use the gear beside the plan name to set the refresh interval and choose where the ring appears. You can enable **Chat**, **Sidebar**, or both. **Save** appears after a change.
-
-<img src="docs/screenshots/sidebar-en.png" width="600" alt="Left sidebar in BB with the Codex Pro quota card on the left and its refresh and placement settings on the right">
-
-The chat and sidebar rings share one reading for the same account on the same machine. Opening a Codex chat checks its quota automatically, even with the timer off. By default, quota refreshes every two minutes while the page is visible. Hover over or press either ring to update both. In **Settings → Installed plugins → Codex Quota**, you can restore either ring, change those refresh triggers, or set **Language** to **English** (default) or **Русский**.
-
-<details>
-<summary>Language and refresh interval from the CLI</summary>
+<summary>Settings from the CLI</summary>
 
 ```sh
 bb plugin config codex-quota set language ru
 bb plugin config codex-quota set refreshIntervalSeconds 300
+bb plugin config codex-quota set indicator columns
 ```
 
-Use `en` for English. The interval is in seconds, so `300` checks every five minutes and `0` turns off the timer. Set `refreshOnHover` or `refreshOnPress` to `false` to turn off that trigger.
+The interval is in seconds; `0` turns off the timer. Limits and colours are easiest to pick in the indicator settings; they are stored in `ringWindows` and `ringColors` under keys of the form `<subscription id>/<limit id>`. Set `refreshOnHover` or `refreshOnPress` to `false` to turn off that refresh trigger. By default, readings refresh every two minutes while the page is visible, and hovering over or pressing the indicator refreshes them at once.
 
 </details>
 
-## Installation
+## Add a subscription
 
-Requires BB 0.49+, Plugin SDK 0.6.132 or later in the 0.x series, and BB’s built-in Codex provider. On the machine running the chat, sign in to Codex CLI with a ChatGPT plan that includes Codex.
+Any plugin can show its subscription in the indicator. It publishes two RPC methods of BB's usage contract, and Codex Quota discovers them on the next refresh:
 
-```sh
-bb plugin install 'git:https://github.com/ai-babai/bb-plugin-codex-quota.git@^0.2.0'
-```
+- `provider-usage.v1.listResources` lists the account, its `providerId`, a stable `accountKey` and its scope: one machine (`host`) or all of them (`shared`).
+- `provider-usage.v1.getResource` returns the limits: `kind` (`five-hour`, `daily`, `weekly` or `custom`), `usedPercent`, `resetsAt` and an optional `model`.
 
-For an existing 0.1.x installation, switch its tracked range to 0.2.x. BB keeps the plugin settings.
+<img src="docs/screenshots/extend-en.png" width="900" alt="Example provider-usage.v1 listResources and getResource replies for a shared Claude Team account">
 
-```sh
-bb plugin update codex-quota --range '^0.2.0'
-```
+Coding agents can follow [docs/PROVIDERS.md](docs/PROVIDERS.md): it has a complete example and the three rules that decide whether a subscription shows up. Check the result with `bb plugin rpc list --method provider-usage.v1.listResources`.
+
+## Privacy
+
+Quota readings come from the BB plugins that publish them. For Codex manual resets, the plugin makes a read-only `account/rateLimits/read` request to Codex CLI on the chat's machine. Account identifiers stay on the BB server: the browser receives only an opaque key, plan names, percentages and reset times. The plugin reads no credentials and sends no telemetry.
 
 <details>
-<summary>Install from a local checkout</summary>
+<summary>Install from a local checkout and run the checks</summary>
 
-Run these commands in the repository root.
+Run in the repository root with Node.js 22.13+ (22.x) or 24+, npm and the BB CLI.
 
 ```sh
-npm ci --omit=dev --ignore-scripts
+npm ci --ignore-scripts
+npm run check
 bb plugin install .
 ```
 
 </details>
 
-## Privacy
-
-BB’s Codex provider supplies quota data. On load and refresh, the plugin reads the manual reset count from Codex CLI on the chat’s machine via `account/rateLimits/read`. After matching the accounts, the plugin sends the count and, when requested, expiry dates to the UI. Codex handles sign-in. The plugin sends no telemetry.
-
-<details>
-<summary>Development checks</summary>
-
-Run with Node.js 22.13+ (22.x) or 24+, npm and the BB CLI.
-
-```sh
-npm ci --ignore-scripts
-npm run check
-```
-
-</details>
-
-[Add a quota collector](docs/PROVIDERS.md) · [Quality checks](docs/QUALITY.md) · [Project map](INDEX.md) · [MIT license](LICENSE)
+[Add a subscription](docs/PROVIDERS.md) · [Quality checks](docs/QUALITY.md) · [Project map](INDEX.md) · [MIT license](LICENSE)

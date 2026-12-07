@@ -1,19 +1,19 @@
-Check how much of each OpenAI Codex limit you have left and when it resets. The teal ring appears next to your message box in BB and above Settings in the left sidebar. On a phone, tap either ring to open the card.
+See how much of your OpenAI Codex and Claude Code subscriptions is left and when each limit resets, without leaving BB. A small indicator beside the prompt covers every subscription at once: 5-hour, weekly and per-model limits, reset countdowns and Codex manual resets. It also sits above Settings in the left sidebar and works on a phone.
 
-## Read the ring
+## Read your pace at a glance
 
-The ring shows the lowest remaining percentage. In the Plus screenshot, 78% of the five-hour quota and 46% of the weekly quota remain, so the ring shows **46%**. Each limit has its own bar. The fill shows how much quota remains. The vertical mark shows the share of time left until reset. The countdown and reset time sit together underneath.
+Each chosen limit gets a sector of the ring. The fill is the quota left; the band across it is the time left until the reset. When the fill stays below its band, the quota is running out faster than the clock. Two limits split the ring into halves that fill from the bottom, like communicating vessels. Prefer bars? Switch to columns.
 
-Select Codex and a connected machine to see your limits in a new chat. A Codex side chat shows the quota for its own machine. The ring spins while the first reading loads. A **?** means a current reading is unavailable.
+Hover over the indicator or tap it to open the card. Every subscription lists its plan and limits with the amount left, a bar, the countdown and the reset time. A weekly limit for one model, such as Opus, is named after it. For Codex, the lightning bolt shows available manual resets and their expiry dates.
 
-## Check your manual resets
+## Make it yours
 
-The lightning bolt shows how many manual resets are available. Hover over it or tap it to see their expiry dates and times. Viewing the list keeps every reset available.
+Open the gear in the card. Tick up to four limits, choose **Ring** or **Columns**, and give each limit one of five colours that stay distinct in light and dark themes. Set the refresh interval and show the indicator in the chat, the sidebar or both. By default it shows two limits, one from each of the first two subscriptions.
 
-## Choose where to see your quota
+## Works with more than Codex and Claude
 
-Open the gear beside the plan name. Set the refresh **Interval** in seconds and choose **Chat**, **Sidebar**, or both. Select **Save** after making a change. The default interval is two minutes while the page is visible. Set it to **0** to turn off the timer. The full plugin settings also let you change the language and the hover and press refresh options.
+Codex Quota reads BB's `provider-usage.v1` contract, so any plugin that publishes it appears automatically: a relay, a team plan or a coding plan. Plugin authors and coding agents add a subscription with two RPC methods; the repository guide has a complete example.
 
-Requires BB 0.49+ with its built-in Codex provider, Plugin SDK 0.6.132 or later in the 0.x series, and Codex CLI signed in on the chat’s machine with an eligible ChatGPT plan. Quota readings come from BB’s provider. Manual reset availability comes from a read-only Codex CLI request on the same machine.
+Requires BB 0.49+ and Plugin SDK 0.6.132 or later in the 0.x series. Codex needs Codex CLI signed in on the chat's machine with an eligible ChatGPT plan; Claude Code needs BB's Claude Code provider signed in to a Claude subscription. Account identifiers stay on the BB server, and the plugin sends no telemetry.
 
-[Source and installation](https://github.com/ai-babai/bb-plugin-codex-quota) · [Codex Quota on popkov.dev](https://popkov.dev/en/apps/#codex-quota)
+[Source, installation and the provider guide](https://github.com/ai-babai/bb-plugin-codex-quota) · [Codex Quota on popkov.dev](https://popkov.dev/en/apps/#codex-quota)

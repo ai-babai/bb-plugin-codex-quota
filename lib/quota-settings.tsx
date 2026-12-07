@@ -3,11 +3,19 @@ import { experimental_Icon as Icon, experimental_usePluginId, useSdk, useSetting
 import { toast } from "sonner";
 import { IntervalHelp } from "./interval-help";
 import { usePinQuotaPopover } from "./quota-popover";
+import { indicatorStyle, parseRingChoice, type IndicatorStyle } from "./ring-choice";
+import { RingChoices, type RingSettings } from "./ring-settings";
+import { parseColors, type ColorId } from "./subscription-style";
 
-export interface QuotaSettingsValues {
+export type { RingSettings } from "./ring-settings";
+
+interface QuotaSettingsValues {
   refreshIntervalSeconds: number;
   showInChat: boolean;
   showInSidebar: boolean;
+  ringWindows: string[];
+  ringColors: Record<string, ColorId>;
+  indicator: IndicatorStyle;
 }
 
 const maxIntervalSeconds = Math.floor(2_147_483_647 / 1000);
@@ -26,11 +34,16 @@ const copy = {
   },
 };
 
-function readSettings(values: Record<string, unknown>): QuotaSettingsValues {
+function readSettings(values: Record<string, unknown>, ring: RingSettings): QuotaSettingsValues {
   return {
     refreshIntervalSeconds: typeof values.refreshIntervalSeconds === "number" ? values.refreshIntervalSeconds : 120,
     showInChat: values.showInChat !== false,
     showInSidebar: values.showInSidebar !== false,
+    // Keep only limits the indicator can still show; a saved choice may name ones that are gone.
+    ringWindows: parseRingChoice(values.ringWindows)?.filter(key => ring.chosen.includes(key) || ring.options.some(option => option.key === key))
+      ?? [...ring.chosen],
+    ringColors: parseColors(values.ringColors),
+    indicator: indicatorStyle(values.indicator),
   };
 }
 
@@ -48,9 +61,10 @@ const turnStyles = `
 export type QuotaSettingsSurface = "chat" | "sidebar";
 
 /** Place inside QuotaPopover. Render the supplied gear in the front's header. */
-export function QuotaSettingsCard({ children, surface = "chat" }: {
+export function QuotaSettingsCard({ children, surface = "chat", ring }: {
   children: (settingsButton: ReactNode) => ReactNode;
   surface?: QuotaSettingsSurface;
+  ring: RingSettings;
 }) {
   const { values } = useSettings();
   const pin = usePinQuotaPopover();
@@ -83,7 +97,7 @@ export function QuotaSettingsCard({ children, surface = "chat" }: {
     <div key={String(settingsSide)} data-codex-quota-side={settingsSide ? "settings" : "quota"} className="grid gap-1.5"
       lang={values?.language === "ru" ? "ru" : "en"}>
       {settingsSide ? <>
-        {values ? <QuotaSettingsForm initial={readSettings(values)} language={values.language} surface={surface} backButton={backButton} />
+        {values ? <QuotaSettingsForm initial={readSettings(values, ring)} ring={ring} language={values.language} surface={surface} backButton={backButton} />
           : <div className="@container grid gap-1.5">{backButton}<p role="status">{text.unavailable}</p></div>}
       </> : children(settingsButton)}
     </div>
@@ -98,7 +112,7 @@ function PlacementToggle({ label, name, checked, onChange }: {
     ? "border-border text-popover-foreground" : "border-dashed border-border text-muted-foreground"}`}>
     <input type="checkbox" role="switch" aria-label={name} checked={checked} className="sr-only" onChange={event => onChange(event.target.checked)} />
     <span aria-hidden="true" className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-full ${checked
-      ? "bg-teal-600 text-white dark:bg-teal-400 dark:text-popover" : "border border-muted-foreground/60"}`}>
+      ? "bg-popover-foreground text-popover" : "border border-muted-foreground/60"}`}>
       {checked && <Icon name="Check" className="size-2.5" />}
     </span>
     {label}
@@ -111,15 +125,27 @@ function SaveButton({ status, dirty, text }: { status: SaveState; dirty: boolean
   const label = { idle: text.save, saving: text.saving, saved: text.saved, failed: text.retry }[status];
   return <button type="submit" data-state={status} disabled={status === "saving" || !dirty}
     className={`inline-flex min-h-6 items-center justify-center gap-1 ml-auto rounded border px-2 font-medium ${focusClass} ${!dirty && status === "idle" ? "invisible" : ""} ${dirty
-      ? "border-teal-600/60 bg-teal-600/10 text-teal-700 hover:bg-teal-600/20 active:bg-teal-600/30 active:shadow-inner dark:border-teal-400/60 dark:text-teal-400"
+      ? "border-popover-foreground/50 bg-popover-foreground/5 text-popover-foreground hover:bg-popover-foreground/10 active:bg-popover-foreground/15 active:shadow-inner"
       : "border-transparent text-muted-foreground"}`}>
-    {status === "saved" && <Icon name="Check" aria-hidden="true" className="size-3 text-teal-600 dark:text-teal-400" />}
+    {status === "saved" && <Icon name="Check" aria-hidden="true" className="size-3" />}
     <span role={status === "saved" ? "status" : undefined} className={status === "saved" ? "sr-only @[11rem]:not-sr-only" : undefined}>{label}</span>
   </button>;
 }
 
-function QuotaSettingsForm({ initial, language, surface, backButton }: {
-  initial: QuotaSettingsValues; language: unknown; surface: QuotaSettingsSurface; backButton: ReactNode;
+/** Only edited fields, so a concurrent settings-page save keeps unrelated values. Lists save as JSON. */
+function changedValues(next: QuotaSettingsValues, baseline: QuotaSettingsValues) {
+  const values: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(next)) {
+    const before = baseline[key as keyof QuotaSettingsValues];
+    if (typeof value === "object") {
+      if (JSON.stringify(value) !== JSON.stringify(before)) values[key] = JSON.stringify(value);
+    } else if (value !== before) values[key] = value;
+  }
+  return values;
+}
+
+function QuotaSettingsForm({ initial, ring, language, surface, backButton }: {
+  initial: QuotaSettingsValues; ring: RingSettings; language: unknown; surface: QuotaSettingsSurface; backButton: ReactNode;
 }) {
   const sdk = useSdk();
   const pluginId = experimental_usePluginId();
@@ -143,9 +169,8 @@ function QuotaSettingsForm({ initial, language, surface, backButton }: {
   const locale = language === "ru" ? "ru" : "en";
   const text = copy[locale];
   const visibility = surface === "sidebar" ? "showInSidebar" : "showInChat";
-  // Patch only edited fields so a concurrent settings-page save keeps unrelated values.
   const next = { ...draft, refreshIntervalSeconds: Number(interval) };
-  const values = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== baseline[key as keyof QuotaSettingsValues]));
+  const values = changedValues(next, baseline);
   const dirty = interval !== String(baseline.refreshIntervalSeconds) || Object.keys(values).length > 0;
 
   function edit(patch: Partial<QuotaSettingsValues>) {
@@ -159,7 +184,7 @@ function QuotaSettingsForm({ initial, language, surface, backButton }: {
     const seconds = Number(interval);
     if (!/^\d+$/.test(interval.trim()) || !Number.isSafeInteger(seconds) || seconds > maxIntervalSeconds) {
       setInvalid(true);
-      event.currentTarget.querySelector("input")?.focus();
+      event.currentTarget.ownerDocument.getElementById(`${id}-interval`)?.focus();
       return;
     }
     if (!Object.keys(values).length) {
@@ -171,7 +196,7 @@ function QuotaSettingsForm({ initial, language, surface, backButton }: {
     try {
       // Public SDK persists BB config and propagates it to useSettings over realtime.
       const result = await sdk.plugins.updateSettings({ pluginId, values });
-      const confirmed = readSettings(result.values);
+      const confirmed = readSettings(result.values, ring);
       setBaseline(confirmed);
       setDraft(confirmed);
       setInterval(String(confirmed.refreshIntervalSeconds));
@@ -197,7 +222,9 @@ function QuotaSettingsForm({ initial, language, surface, backButton }: {
       <SaveButton status={status} dirty={dirty} text={text} />
     </div>
     <fieldset disabled={status === "saving"} className="grid min-w-0 gap-1.5 disabled:opacity-60">
-      <div className="grid gap-1">
+      <RingChoices ring={ring} chosen={draft.ringWindows} colors={draft.ringColors} style={draft.indicator} language={locale}
+        onChange={ringWindows => edit({ ringWindows })} onColors={ringColors => edit({ ringColors })} onStyle={indicator => edit({ indicator })} />
+      <div className="grid gap-1 border-t border-border pt-1.5">
         <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex min-w-0 items-center">
             <label htmlFor={`${id}-interval`}>{text.interval}</label>

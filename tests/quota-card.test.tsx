@@ -54,7 +54,7 @@ function windowData(kind: QuotaWindow["kind"], remaining: number, untilHours: nu
     resetsAt: untilHours === null ? null : new Date(Date.now() + untilHours * 3_600_000).toISOString() };
 }
 
-const providers = [{ id: "codex", label: "Codex", capabilities: { resets: true } }];
+const providers = [{ id: "codex", label: "Codex", brand: "codex", capabilities: { resets: true } }];
 let fixtureRun = 0;
 
 function fixtureSource(location: QuotaLocation) {
@@ -93,11 +93,11 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); dispose?.(); });
 
-it("places the ring beside context, shows the tightest limit and each reported reset", async () => {
+it("places the indicator beside context with two limits by default and lists every limit with its reset", async () => {
   respondWith(quota([windowData("five-hour", 78, 3), windowData("weekly", 46, 52),
     windowData("daily", 90, 12), windowData("custom", 100, null)]));
   showDisk();
-  const ring = await screen.findByRole("button", { name: "Codex subscription: 46% left" });
+  const ring = await screen.findByRole("button", { name: "Subscription limits: Codex, 5 hours 78%; Codex, Weekly 46%" });
   expect(ring.parentElement?.nextElementSibling).toBe(screen.getByRole("button", { name: "Context window" }));
   fireEvent.pointerOver(ring, { pointerType: "mouse" });
   expect(await screen.findByRole("heading", { name: "Codex · Pro" })).toBeTruthy();
@@ -115,8 +115,7 @@ it("uses the saved language and refresh triggers and marks elapsed windows stale
   Object.assign(settings.values, { language: "ru", refreshOnHover: false, refreshOnPress: true });
   respondWith(quota([windowData("weekly", 10, -1), windowData("daily", 20, 3)]));
   showDisk();
-  const ring = await screen.findByRole("button", { name: "Подписка Codex: Лимиты недоступны" });
-  expect(ring.querySelector("svg text")?.textContent).toBe("?");
+  const ring = await screen.findByRole("button", { name: "Лимиты подписок: Codex, Неделя —; Codex, Сутки 20%" });
   rpc.call.mockClear();
   fireEvent.pointerOver(ring, { pointerType: "mouse" });
   expect(await screen.findByText("Ожидаем обновления лимитов")).toBeTruthy();
@@ -133,14 +132,14 @@ it("distinguishes waiting for the first read from a failed read", async () => {
   const pending = new Promise<Quota>(resolve => { finish = resolve; });
   respondWithRead(() => pending);
   showDisk();
-  const ring = await screen.findByRole("button", { name: "Codex subscription: Loading quota…" });
+  const ring = await screen.findByRole("button", { name: "Subscription limits: Loading quota…" });
   expect(ring.querySelector("svg text")).toBeNull();
   expect(ring.querySelector("svg")?.childElementCount).toBeGreaterThan(1);
   fireEvent.pointerOver(ring, { pointerType: "mouse" });
   expect(screen.getByRole("status").textContent).toBe("Loading quota…");
   await waitFor(() => expect(rpc.call).toHaveBeenCalledWith("quota", threadRefresh()));
   await act(async () => finish({ account: null, error: "refresh_failed" }));
-  const unavailableRing = await screen.findByRole("button", { name: "Codex subscription: Quota unavailable" }, { timeout: 3_000 });
+  const unavailableRing = await screen.findByRole("button", { name: "Subscription limits: Quota unavailable" }, { timeout: 3_000 });
   expect(unavailableRing.querySelector("svg text")?.textContent).toBe("?");
   expect(screen.getByRole("status").textContent).toBe("Quota unavailable");
 });
@@ -153,31 +152,31 @@ it("keeps the last measured ring and card visible during a refresh", async () =>
     .mockReturnValueOnce(pending);
   respondWithRead(read);
   showDisk();
-  const ring = await screen.findByRole("button", { name: "Codex subscription: 46% left" });
+  const ring = await screen.findByRole("button", { name: "Subscription limits: Codex, Weekly 46%" });
   fireEvent.click(ring);
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-  expect(screen.getByRole("button", { name: "Codex subscription: 46% left" })).toBe(ring);
+  expect(screen.getByRole("button", { name: "Subscription limits: Codex, Weekly 46%" })).toBe(ring);
   expect(screen.getByRole("meter", { name: "Weekly: left" }).getAttribute("aria-valuenow")).toBe("46");
   expect(screen.queryByText("Loading quota…")).toBeNull();
 
   await act(async () => finish(quota([windowData("weekly", 22, 52)])));
-  expect(screen.getByRole("button", { name: "Codex subscription: 22% left" })).toBe(ring);
+  expect(screen.getByRole("button", { name: "Subscription limits: Codex, Weekly 22%" })).toBe(ring);
   expect(screen.getByRole("meter", { name: "Weekly: left" }).getAttribute("aria-valuenow")).toBe("22");
 });
 
 it("hides the composer ring and skips quota reads when chat placement is disabled", () => {
   settings.values.showInChat = false;
   showDisk();
-  expect(screen.queryByRole("button", { name: /Codex/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Subscription limits/ })).toBeNull();
   expect(rpc.call).not.toHaveBeenCalled();
 });
 
-it("leaves unregistered providers' composers alone", async () => {
+it("shows the machine's subscriptions in a chat of any provider", async () => {
   composer.selection.providerId = "other";
+  respondWith(quota([windowData("weekly", 46, 52)]));
   showDisk();
-  expect(screen.queryByRole("button", { name: /Codex/ })).toBeNull();
-  await waitFor(() => expect(rpc.call).toHaveBeenCalledWith("listProviders", {}));
-  expect(rpc.call.mock.calls.some(([method]) => method === "quota")).toBe(false);
+  await screen.findByRole("button", { name: "Subscription limits: Codex, Weekly 46%" });
+  expect(rpc.call).toHaveBeenCalledWith("quota", threadRefresh());
 });
 
 it("shows the selected machine’s limits before the first prompt and clears them when the selection changes", async () => {
@@ -192,26 +191,22 @@ it("shows the selected machine’s limits before the first prompt and clears the
     <div data-new-thread-footer=""><button aria-label="Permission mode" /></div>
   </div>;
   const view = render(draft());
-  const ring = await screen.findByRole("button", { name: /65% left/ });
+  const ring = await screen.findByRole("button", { name: /Weekly 65%/ });
   expect(screen.getByRole("button", { name: "Permission mode" }).nextElementSibling?.contains(ring)).toBe(true);
   expect(rpc.call).toHaveBeenCalledWith("quota", { hostId: "host-a", providerId: "codex", expectedSourceKey: fixtureSource({ hostId: "host-a" }), refresh: true });
   composer.selection.environment = { type: "reuse", environmentId: "env-b" };
   respondWith(quota([windowData("weekly", 20, 52)]));
   view.rerender(draft());
-  expect(screen.queryByRole("button", { name: /65% left/ })).toBeNull();
-  await screen.findByRole("button", { name: /20% left/ });
+  expect(screen.queryByRole("button", { name: /Weekly 65%/ })).toBeNull();
+  await screen.findByRole("button", { name: /Weekly 20%/ });
   expect(rpc.call).toHaveBeenCalledWith("quota", { environmentId: "env-b", providerId: "codex", expectedSourceKey: fixtureSource({ environmentId: "env-b" }), refresh: true });
   composer.selection.environment = { type: "host", hostId: "host-c", workspace: { type: "personal" } };
   view.rerender(draft());
-  await screen.findByRole("button", { name: /20% left/ });
+  await screen.findByRole("button", { name: /Weekly 20%/ });
   expect(rpc.call).toHaveBeenCalledWith("quota", { hostId: "host-c", providerId: "codex", expectedSourceKey: fixtureSource({ hostId: "host-c" }), refresh: true });
   rpc.call.mockClear();
   composer.selection.environment = { type: "project-default" };
   view.rerender(draft());
-  expect(screen.queryByRole("button", { name: /Codex/ })).toBeNull();
-  composer.selection.environment = environment("host-a");
-  composer.selection.providerId = "other";
-  view.rerender(draft());
-  expect(screen.queryByRole("button", { name: /Codex/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Subscription limits/ })).toBeNull();
   expect(rpc.call).not.toHaveBeenCalled();
 });

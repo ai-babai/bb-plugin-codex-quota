@@ -81,82 +81,54 @@ function selectProvider(name: string) {
   fireEvent.click(screen.getByRole("button", { name: `Select ${name}` }));
 }
 
-it("renders a new provider's custom quota from composer selection without Codex calls", async ({ onTestFinished }) => {
-  const { backend, callQuota, getEnvironment, reading, readQuota, resetsAt, resolveSource, view } = await mountIntegration(onTestFinished);
-  await waitFor(() => expect(view.inspection.rpcCalls).toContainEqual({ method: "listProviders", input: {} }));
-  expect(readQuota).not.toHaveBeenCalled();
-
-  selectProvider(providerLabel);
-  const ring = await screen.findByRole("button", { name: /Orbit Lab.*37\.5% left/i });
+it("shows a registered collector's custom limit in a new chat whatever provider it uses", async ({ onTestFinished }) => {
+  const { callQuota, getEnvironment, reading, readQuota, resetsAt, resolveSource } = await mountIntegration(onTestFinished);
+  const ring = await screen.findByRole("button", { name: "Subscription limits: Orbit Lab, Build minutes 22.5%" });
   expect(screen.getByRole("button", { name: "Permission mode" }).nextElementSibling?.contains(ring)).toBe(true);
 
-  fireEvent.click(ring);
-  const panel = await screen.findByRole("dialog", { name: /Orbit Lab/i });
+  fireEvent.pointerOver(ring, { pointerType: "mouse" });
+  const panel = await screen.findByRole("dialog", { name: "Subscription limits" });
   const card = within(panel);
-  expect(card.getByRole("heading", { name: /Orbit Lab.*Research/i })).toBeTruthy();
-  await waitFor(() => expect(card.getByRole("meter", { name: "Build minutes: left" }).getAttribute("aria-valuenow")).toBe("22.5"));
+  expect(card.getByRole("heading", { name: "Orbit Lab · Research" })).toBeTruthy();
+  expect(card.getByRole("meter", { name: "Build minutes: left" }).getAttribute("aria-valuenow")).toBe("22.5");
   expect(card.getByText("Resets in")).toBeTruthy();
   expect(panel.querySelector("time")?.dateTime).toBe(resetsAt);
-  expect(card.queryByText(/Available resets/i)).toBeNull();
   expect(card.queryByRole("button", { name: /Available resets/i })).toBeNull();
 
-  expect(readQuota).toHaveBeenCalledTimes(2);
-  await expect(callQuota.mock.results[1].value).resolves.toStrictEqual(reading(22.5));
-  expect(readQuota).toHaveBeenNthCalledWith(1, expect.objectContaining({ hostId, environmentId, refresh: false }));
-  expect(readQuota).toHaveBeenNthCalledWith(2, expect.objectContaining({ hostId, environmentId, refresh: true }));
+  // One fresh read when the indicator first shows the subscription, on the chat's machine.
+  expect(readQuota).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ hostId, environmentId, refresh: true }));
   expect(getEnvironment).toHaveBeenCalledWith({ environmentId });
   expect(resolveSource).toHaveBeenCalledWith({ providerId, environmentId });
-  const { sourceKey } = rpcContract.resolveSource.output.parse(await resolveSource.mock.results[0].value);
-  expect(sourceKey).toEqual(expect.any(String));
-  expect(view.inspection.rpcCalls.filter(call => call.method === "quota")).toEqual([
-    { method: "quota", input: { providerId, environmentId, expectedSourceKey: sourceKey, refresh: false } },
-    { method: "quota", input: { providerId, environmentId, expectedSourceKey: sourceKey, refresh: true } },
-  ]);
-  expect(view.inspection.rpcCalls.map(call => call.method)).not.toContain("availableResets");
-  expect(backend.harness.inspection.sdk.callsTo("plugins.callRpc")).toHaveLength(0);
-  expect(backend.harness.inspection.experimental_hostRpcCalls).toHaveLength(0);
+  const { sourceKey } = rpcContract.resolveSource.output.parse(
+    await resolveSource.mock.results[resolveSource.mock.calls.findIndex(([input]) => (input as { providerId: string }).providerId === providerId)].value);
+  const orbitCalls = callQuota.mock.calls.filter(([input]) => (input as { providerId: string }).providerId === providerId);
+  expect(orbitCalls).toEqual([[{ providerId, environmentId, expectedSourceKey: sourceKey, refresh: true }]]);
+  await expect(callQuota.mock.results[callQuota.mock.calls.indexOf(orbitCalls[0])].value).resolves.toStrictEqual(reading(22.5));
 });
 
-it("drops old quota and its in-flight refresh when the composer selects another source", async ({ onTestFinished }) => {
+it("drops the previous machine's quota and its late refresh when the composer selects another machine", async ({ onTestFinished }) => {
   const initialEnvironmentId = "env-orbit-switch";
   const nextEnvironmentId = `${initialEnvironmentId}-next`;
-  const { callQuota, readQuota, reading, resolveSource } = await mountIntegration(onTestFinished, initialEnvironmentId);
+  const { readQuota, reading, resolveSource } = await mountIntegration(onTestFinished, initialEnvironmentId);
   let finishPrevious!: (value: QuotaReading) => void;
   let finishCurrent!: (value: QuotaReading) => void;
+  readQuota.mockReset();
   readQuota.mockResolvedValueOnce(reading(37.5))
     .mockImplementationOnce(() => new Promise(resolve => { finishPrevious = resolve; }))
     .mockImplementationOnce(() => new Promise(resolve => { finishCurrent = resolve; }));
 
-  selectProvider(providerLabel);
-  fireEvent.click(await screen.findByRole("button", { name: /Orbit Lab.*37\.5% left/i }));
-  expect(await screen.findByRole("dialog", { name: /Orbit Lab/i })).toBeTruthy();
+  const first = await screen.findByRole("button", { name: /Orbit Lab, Build minutes 37\.5%/ });
+  fireEvent.click(first);
   await waitFor(() => expect(readQuota).toHaveBeenCalledTimes(2));
 
-  selectProvider("other provider");
-  expect(screen.queryByRole("button", { name: /Orbit Lab.*37\.5% left/i })).toBeNull();
-  expect(screen.queryByRole("dialog", { name: /Orbit Lab/i })).toBeNull();
   selectProvider(`${providerLabel} on another machine`);
   await waitFor(() => expect(readQuota).toHaveBeenCalledTimes(3));
-  expect(screen.queryByRole("button", { name: /Orbit Lab.*37\.5% left/i })).toBeNull();
-  expect(screen.getByRole("button", { name: /Orbit Lab.*Loading quota…/i })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /37\.5%/ })).toBeNull();
   expect(resolveSource).toHaveBeenCalledWith({ providerId, environmentId: nextEnvironmentId });
-  expect(callQuota.mock.calls[2][0]).toEqual(expect.objectContaining({
-    environmentId: nextEnvironmentId, expectedSourceKey: expect.any(String),
-  }));
-  expect(callQuota.mock.calls[2][0]).not.toEqual(expect.objectContaining({
-    expectedSourceKey: rpcContract.resolveSource.output.parse(await resolveSource.mock.results[0].value).sourceKey,
-  }));
 
-  await act(async () => {
-    finishCurrent(reading(59));
-    await callQuota.mock.results[2].value;
-  });
-  const ring = await screen.findByRole("button", { name: /Orbit Lab.*59% left/i });
-  await act(async () => {
-    finishPrevious(reading(91));
-    await callQuota.mock.results[1].value;
-  });
-
-  expect(screen.getByRole("button", { name: /Orbit Lab.*59% left/i })).toBe(ring);
-  expect(screen.queryByRole("button", { name: /Orbit Lab.*91% left/i })).toBeNull();
+  await act(async () => { finishCurrent(reading(59)); });
+  const ring = await screen.findByRole("button", { name: /Orbit Lab, Build minutes 59%/ });
+  await act(async () => { finishPrevious(reading(91)); });
+  expect(screen.getByRole("button", { name: /Orbit Lab, Build minutes 59%/ })).toBe(ring);
+  expect(screen.queryByRole("button", { name: /91%/ })).toBeNull();
 });

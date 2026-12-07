@@ -6,6 +6,8 @@ export const quotaWindowSchema = z.object({
   id: z.string(),
   label: z.string(),
   kind: z.enum(["five-hour", "daily", "weekly", "custom"]),
+  /** Model family the limit applies to, or null when it covers every model. */
+  model: z.string().nullish(),
   remaining: z.number().min(0).max(100),
   resetsAt: z.string().nullable(),
 });
@@ -38,7 +40,10 @@ export interface QuotaCollector {
 }
 
 export interface QuotaAdapter {
+  /** Stable subscription ID; ring choices in settings refer to it. */
   id: string;
   label: string;
+  /** Provider family, such as `codex` or `claude-code`, for colour and wording. Defaults to `id`. */
+  brand?: string;
   create(bb: BbPluginApi): QuotaCollector;
 }

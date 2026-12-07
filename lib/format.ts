@@ -3,18 +3,20 @@ import { formatCountdown } from "./quota-time";
 export { isFresh } from "./quota-time";
 
 const english = {
-  title: "Subscription", unavailable: "Quota unavailable", loading: "Loading quota…",
+  unavailable: "Quota unavailable", loading: "Loading quota…",
   remaining: "left", used: "used",
   manualResets: "Available resets", resets: "Resets", noExpiry: "No expiry", unknownExpiry: "Expiry unavailable", noResets: "No resets left", stale: "outdated", resetsIn: "Resets in", waiting: "Waiting for quota update",
   fiveHour: "5 hours", daily: "Daily", weekly: "Weekly", day: "d", hour: "h", minute: "m",
+  limits: "Subscription limits", allModels: "all models",
 };
 
 const en = quotaFormat("en-US", english);
 const ru = quotaFormat("ru-RU", {
-  title: "Подписка", unavailable: "Лимиты недоступны", loading: "Получаем лимиты…",
+  unavailable: "Лимиты недоступны", loading: "Получаем лимиты…",
   remaining: "осталось", used: "использовано",
   manualResets: "Доступно сбросов", resets: "Сбросы", noExpiry: "Бессрочно", unknownExpiry: "Срок неизвестен", noResets: "Сбросов нет", stale: "устарело", resetsIn: "До сброса", waiting: "Ожидаем обновления лимитов",
   fiveHour: "5 часов", daily: "Сутки", weekly: "Неделя", day: "д", hour: "ч", minute: "мин",
+  limits: "Лимиты подписок", allModels: "все модели",
 });
 
 /** Local calendar days from one date to another, independent of the time of day and DST. */
@@ -53,9 +55,6 @@ function quotaFormat(locale: string, text: typeof english) {
   };
 }
 
-export function getQuotaFormat(language: unknown, providerLabel?: string) {
-  const base = language === "ru" ? ru : en;
-  if (!providerLabel) return base;
-  const title = language === "ru" ? `${base.text.title} ${providerLabel}` : `${providerLabel} subscription`;
-  return { ...base, text: { ...base.text, title } };
+export function getQuotaFormat(language: unknown) {
+  return language === "ru" ? ru : en;
 }

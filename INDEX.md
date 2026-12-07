@@ -14,21 +14,22 @@ The GitHub READMEs begin with their visible heading because GitHub displays YAML
 
 ## Runtime
 
-- [app.tsx](app.tsx) and [sidebar-quota.tsx](lib/sidebar-quota.tsx) select the chat or sidebar context and render the same quota card.
-- [use-quota.ts](lib/use-quota.ts) connects each ring to the [quota store](lib/quota-store.ts). Rings subscribed to the same source share quota readings, refreshes and the polling timer.
-- [server.ts](server.ts) resolves a context to its quota source and routes requests to a [registered collector](lib/quota-adapters.ts). The [Codex collector](lib/codex-adapter.ts) reads usage from BB’s Codex provider.
+- [app.tsx](app.tsx) and [sidebar-quota.tsx](lib/sidebar-quota.tsx) pick the chat or machine and render [the subscriptions indicator](lib/subscriptions.tsx): one feed per subscription, the ring or columns from [sector-ring.tsx](lib/sector-ring.tsx) and the card from [quota-windows.tsx](lib/quota-windows.tsx).
+- [ring-choice.ts](lib/ring-choice.ts) holds the chosen limits and style; [ring-settings.tsx](lib/ring-settings.tsx) is their part of the settings card; [subscription-style.ts](lib/subscription-style.ts) is the validated five-colour palette.
+- [use-quota.ts](lib/use-quota.ts) connects each subscription to the [quota store](lib/quota-store.ts). Indicators that read the same source share readings, refreshes and the polling timer.
+- [server.ts](server.ts) discovers every plugin that publishes `provider-usage.v1` and reads it through the [generic collector](lib/provider-usage.ts); [collectors written here](lib/quota-adapters.ts) come first. The [Codex collector](lib/codex-adapter.ts) adds manual resets.
 - [host.ts](host.ts) — read the count and expiry dates of available manual resets from Codex CLI on the thread’s machine.
 - [lib/usage-footer.ts](lib/usage-footer.ts) — footer placement and cleanup.
 - [lib/quota-popover.tsx](lib/quota-popover.tsx) — hover, click and keyboard behavior.
 
 ## Development
 
-- [Quota collectors](docs/PROVIDERS.md) — register a provider and report host-scoped quota windows.
+- [Add a subscription](docs/PROVIDERS.md) — publish `provider-usage.v1` from any plugin, or write a collector here.
 
 ## Release materials
 
 - [Release guide](docs/RELEASE.md) — validation, publication and approval requirements.
 - [Store overview](PLUGIN_OVERVIEW.md) — long-form marketplace description.
 - [Marketplace entry](marketplace/entries/codex-quota.json) — prepared catalog entry.
-- [README screenshots](docs/screenshots/) — Pro, sidebar settings and manual reset dates in English and Russian.
-- [Gallery images](marketplace/screenshots/codex-quota/) — the marketplace entry selects the English chat, sidebar and phone views. The Russian README uses localized images.
+- [README screenshots](docs/screenshots/) — the card, reading the pace, settings and the provider contract, in English and Russian. They frame real BB captures with illustrative data.
+- [Gallery images](marketplace/screenshots/codex-quota/) — the English set the marketplace entry selects.

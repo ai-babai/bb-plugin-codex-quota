@@ -14,8 +14,8 @@ listing and its images. A maintainer reviews the submission, and a merge to
 | GitHub owner | `ai-babai` |
 | Plugin repository | [ai-babai/bb-plugin-codex-quota](https://github.com/ai-babai/bb-plugin-codex-quota) |
 | Package and BB ID | `bb-plugin-codex-quota` · `codex-quota` |
-| Current release | `v0.2.2` |
-| Marketplace tracking range | `^0.2.0` |
+| Current release | `v0.3.0` |
+| Marketplace tracking range | `^0.3.0` |
 | Primary category | `token-usage-and-limits` |
 
 ## 1. Verify the plugin
@@ -42,16 +42,23 @@ release before the first push, public visibility change or tag. The owner can
 approve a private repository update separately.
 
 The public Git source for the listing must resolve anonymously, and its
-`v0.2.2` tag must point at the approved commit. Use an annotated tag and verify
+`v0.3.0` tag must point at the approved commit. Use an annotated tag and verify
 the peeled commit. Replace `APPROVED_COMMIT` with the full reviewed SHA.
 
 ```sh
-git tag -a v0.2.2 APPROVED_COMMIT -m 'Codex Quota 0.2.1'
-git push origin refs/tags/v0.2.2
-git ls-remote --tags https://github.com/ai-babai/bb-plugin-codex-quota.git 'refs/tags/v0.2.2*'
+git tag -a v0.3.0 APPROVED_COMMIT -m 'Codex Quota 0.3.0'
+git push origin refs/tags/v0.3.0
+git ls-remote --tags https://github.com/ai-babai/bb-plugin-codex-quota.git 'refs/tags/v0.3.0*'
 ```
 
 ## 3. Validate the listing
+
+BB Community now lists self-published releases. `bb plugin publish --check`
+validates the listing read from `package.json` (`bb`, `keywords`,
+`bbMarketplace`) and `PLUGIN_OVERVIEW.md`; the crawler reads the newest
+`vX.Y.Z` tag of a repository with the `bb-plugin` topic within about 30
+minutes. The registry pull request below is only needed for an entry that
+the crawler cannot replace.
 
 Start from current `get-bb/marketplace:main`. Copy the submission files
 from this repository’s `marketplace/` directory into the same relative paths
@@ -61,7 +68,7 @@ overview. The PR description is maintained separately in
 to [PLUGIN_OVERVIEW.md](../PLUGIN_OVERVIEW.md).
 
 The public Git URL, author account, category and filenames must match the
-entry. Use English screenshots in the BB Market gallery. Show the chat, sidebar settings and phone layout. The Russian README uses localized images.
+entry. Use English screenshots in the BB Market gallery. Show the card, how to read the pace, the settings and the provider contract. The Russian README uses localized images.
 The screenshots use illustrative data.
 The registry accepts screenshots at least 1200 pixels wide and up to 2 MiB
 each. Its Markdown overview supports HTTPS links and up to 4000 characters.

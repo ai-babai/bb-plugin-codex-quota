@@ -151,26 +151,15 @@ it("stops polling at zero and resumes a visible source with one cached read", as
   expect(vi.getTimerCount()).toBe(1);
 });
 
-it("refreshes once for a different confirmed Codex thread while sharing cached data immediately", async () => {
+it("shares one source's reading with another chat without a second startup read", async () => {
   const first = renderHook(() => useQuota(codex, 0));
   await settle();
   const cached = first.result.current.data;
-  let finish!: (value: Quota) => void;
-  rpc.call.mockImplementation(async method => method === "resolveSource" ? { sourceKey }
-    : new Promise<Quota>(resolve => { finish = resolve; }));
-  const next = { ...codex, threadId: "thread-b" };
-  const second = renderHook(() => useQuota(next, 0));
+  const second = renderHook(() => useQuota({ ...codex, threadId: "thread-b" }, 0));
   await settle();
   expect(second.result.current.data).toBe(cached);
   expect(second.result.current.loading).toBe(false);
-  expect(reads()).toHaveLength(2);
-  expect(reads()[1][1].refresh).toBe(true);
-  const sidebar = renderHook(() => useQuota({ ...next }, 0), { wrapper: rpcWrapper() });
-  await settle();
-  expect(reads()).toHaveLength(2);
-  response = quota(91);
-  await act(async () => finish(response));
-  for (const view of [first, second, sidebar]) expect(view.result.current.data).toBe(response);
+  expect(reads()).toHaveLength(1);
 });
 
 it("keeps fallback startup cached, then upgrades pending fallback when Codex is confirmed", async () => {

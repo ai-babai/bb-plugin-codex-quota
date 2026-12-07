@@ -1,15 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import {
-  experimental_usePluginId, useBbContext, useComposer, useComposers, useSdk, useSettings,
+  experimental_usePluginId, useBbContext, useComposer, useSettings,
   type ComposerSelection, type PluginAppBuilder, type PluginComposerApi,
 } from "@get-bb/plugin-sdk/app";
-import type { QuotaLocation, QuotaProvider } from "../server";
-import { useQuotaProviders } from "./use-quota";
+import type { QuotaScope } from "./subscriptions";
 
-type QuotaComponent = ComponentType<{ location: QuotaLocation; provider: QuotaProvider; confirmedProvider: boolean; surface: "sidebar" }>;
+type QuotaComponent = ComponentType<{ scope: QuotaScope; surface: "sidebar" }>;
 
-export function environmentLocation(environment: ComposerSelection["environment"]): QuotaLocation | null {
+export function environmentLocation(environment: ComposerSelection["environment"]): QuotaScope | null {
   switch (environment?.type) {
     case "reuse": return environment.environmentId ? { environmentId: environment.environmentId } : null;
     case "host": return environment.hostId ? { hostId: environment.hostId } : null;
@@ -19,73 +18,20 @@ export function environmentLocation(environment: ComposerSelection["environment"
   }
 }
 
-function composerLocation(composer: PluginComposerApi, providers: QuotaProvider[]): QuotaLocation | null {
-  const providerId = composer.selection?.providerId;
-  if (!providers.some(provider => provider.id === providerId)) return null;
-  const scope = composer.scope.kind === "new-thread"
+function composerScope(composer: PluginComposerApi): QuotaScope | null {
+  return composer.scope.kind === "new-thread"
     ? environmentLocation(composer.selection?.environment) : { threadId: composer.scope.threadId };
-  return scope ? { ...scope, providerId } : null;
 }
 
-function selectedLocation(current: PluginComposerApi, composers: readonly PluginComposerApi[], providers: QuotaProvider[]) {
-  // Registry support, rather than a UI provider whitelist, decides routing.
-  if (providers.some(provider => provider.id === current.selection?.providerId)) return composerLocation(current, providers);
-  const candidates = composers.map(composer => composerLocation(composer, providers)).filter(location => location !== null);
-  const distinct = new Map(candidates.map(location => [JSON.stringify(location), location]));
-  if (distinct.size === 1) return distinct.values().next().value ?? null;
-  if (current.scope.kind !== "new-thread" || !providers.some(provider => provider.id === "codex")) return null;
-  // An environment alone can display cached Codex quota without confirming Codex.
-  return environmentLocation(current.selection?.environment);
-}
-
-export function useStableLocation(selected: QuotaLocation | null) {
-  const hostId = selected && "hostId" in selected ? selected.hostId : null;
-  const environmentId = selected && "environmentId" in selected ? selected.environmentId : null;
-  const selectedThreadId = selected && "threadId" in selected ? selected.threadId : null;
-  const providerId = selected?.providerId ?? "codex";
-  // Preserve location identity across composer text edits: useQuota keys its
-  // polling effect by this object. No draft text or account data is retained.
-  return useMemo(() => {
-    if (hostId) return { hostId, providerId };
-    if (environmentId) return { environmentId, providerId };
-    return selectedThreadId ? { threadId: selectedThreadId, providerId } : null;
-  }, [hostId, environmentId, selectedThreadId, providerId]);
-}
-
-function resolvedThreadLocation(thread: { providerId: string; environmentId?: string | null }, threadId: string, providers: QuotaProvider[]) {
-  if (providers.some(provider => provider.id === thread.providerId)) return { threadId, providerId: thread.providerId };
-  return thread.environmentId && providers.some(provider => provider.id === "codex")
-    ? { environmentId: thread.environmentId } : null;
-}
-
-function useThreadLocation(threadId: string | null, enabled: boolean, providers: QuotaProvider[]) {
-  const sdk = useSdk();
-  const [resolved, setResolved] = useState<{ threadId: string; location: QuotaLocation | null } | null>(null);
-  useEffect(() => {
-    if (!enabled || !threadId || !providers.length) return;
-    let active = true;
-    void sdk.threads.get({ threadId }).then(thread => {
-      if (active) setResolved({ threadId, location: resolvedThreadLocation(thread, threadId, providers) });
-    }).catch(() => { if (active) setResolved({ threadId, location: null }); });
-    return () => { active = false; };
-  }, [enabled, sdk, threadId, providers]);
-  return resolved?.threadId === threadId ? resolved?.location ?? null : null;
-}
-
-function useSidebarLocation(enabled: boolean) {
+/** The focused composer's chat or chosen machine, else the routed chat. System pages have neither. */
+function useSidebarScope(enabled: boolean) {
   const current = useComposer();
-  const composers = useComposers();
   const { threadId } = useBbContext();
-  const providers = useQuotaProviders(`${current.selection?.providerId}:${threadId}`, enabled);
-  const selected = selectedLocation(current, composers, providers);
-  const fromThread = useThreadLocation(threadId, enabled && !selected && current.scope.kind !== "new-thread", providers);
-  const source: QuotaLocation | null = selected ?? fromThread;
-  const location = useStableLocation(source);
-  if (!enabled) return null;
-  // An unresolved/new machine is never replaced by an arbitrary known host.
-  // Without a selected composer/machine or route thread (system pages), hide.
-  const provider = providers.find(item => item.id === location?.providerId);
-  return location && provider ? { location, provider, confirmedProvider: Boolean(source?.providerId) } : null;
+  const scope = composerScope(current) ?? (current.scope.kind !== "new-thread" && threadId ? { threadId } : null);
+  const key = scope ? JSON.stringify(scope) : null;
+  // Keep identity across composer edits.
+  const stable = useMemo<QuotaScope | null>(() => key ? JSON.parse(key) : null, [key]);
+  return enabled ? stable : null;
 }
 
 function panelVisible(panel: HTMLElement | null) {
@@ -175,16 +121,15 @@ function SidebarQuota({ Quota }: { Quota: QuotaComponent }) {
   useEffect(() => {
     if (enabled) return mountSidebarQuota(pluginId, setTarget);
   }, [enabled, pluginId]);
-  const selection = useSidebarLocation(enabled && target !== null);
-  const location = selection?.location;
+  const scope = useSidebarScope(enabled && target !== null);
   useLayoutEffect(() => {
-    if (target) target.style.display = location ? "flex" : "none";
-  }, [target, location]);
-  return enabled && target && selection
-    ? createPortal(<Quota key={JSON.stringify(selection.location)} {...selection} surface="sidebar" />, target) : null;
+    if (target) target.style.display = scope ? "flex" : "none";
+  }, [target, scope]);
+  return enabled && target && scope
+    ? createPortal(<Quota key={JSON.stringify(scope)} scope={scope} surface="sidebar" />, target) : null;
 }
 
-/** Call inside definePluginApp; ComposerQuota supplies the existing ring/card. */
+/** Call inside definePluginApp; SubscriptionsQuota supplies the indicator and card. */
 export function registerSidebarQuota(app: PluginAppBuilder, Quota: QuotaComponent) {
   app.slots.experimental_appOverlay({ id: "sidebar-quota", component: () => <SidebarQuota Quota={Quota} /> });
 }

@@ -69,7 +69,7 @@ export function QuotaPopover({ label, title, trigger, children, onRefresh, surfa
     setMode(open ? "pinned" : "closed");
   }}>
     <Popover.Trigger aria-label={label} onClick={() => onRefresh("press")}
-      className="-m-1 inline-flex size-8 shrink-0 cursor-pointer select-none items-center justify-center rounded-full text-teal-600 transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-teal-400"
+      className="-m-1 inline-flex size-8 shrink-0 cursor-pointer select-none items-center justify-center rounded-full transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onPointerEnter={event => {
         cancelClose();
         if (event.pointerType === "touch") return;

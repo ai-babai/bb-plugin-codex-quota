@@ -1,16 +1,16 @@
 ---
 type: Marketplace Submission
-description: Review notes for the Codex Quota 0.2.2 gallery and overview in BB Community.
+description: Review notes for the Codex Quota 0.3.0 listing, gallery and overview in BB Community.
 created: "2026-11-17"
 ---
-# Update the Codex Quota gallery and overview
+# Codex Quota 0.3.0: Codex and Claude Code limits in one indicator
 
-Codex Quota 0.2.2 shows the remaining quota and time until reset on one scale. The overview explains how to read the marker and how to change the refresh interval or ring placement.
+Codex Quota now shows every subscription on the chat's machine in one indicator: Codex, Claude Code and any plugin that publishes BB's `provider-usage.v1`. Each chosen limit gets a sector of a ring, or a column; the fill is the quota left and a band marks the time left until the reset. Users pick up to four limits, the style and a colour per limit in the card's settings.
 
-The four English screenshots show the Plus card in chat, the sidebar settings, the mobile layout and the expiry dates of three manual resets. Percentages, counts and dates are demo data.
+The four English images frame real BB captures with illustrative data: the card in a chat, how to read the pace, the settings next to the dark theme, and the provider contract for plugin authors.
 
-To try it, open the ring in a Codex chat and select the gear. Click the interval or focus it with Tab, then change the value to reveal Save. Open the lightning bolt to inspect the expiry dates.
+To try it, open any chat, hover over the indicator beside the context meter, then select the gear. Tick or untick limits, switch Ring and Columns, pick a colour and Save. Keyboard: focus the indicator, Enter opens the card, Esc closes it.
 
-The existing Git source tracks `^0.2.0`, which includes [v0.2.2](https://github.com/ai-babai/bb-plugin-codex-quota/releases/tag/v0.2.2). Existing 0.2.x installs can update with `bb plugin update codex-quota`.
+The source range moves from `^0.2.0` to `^0.3.0` for [v0.3.0](https://github.com/ai-babai/bb-plugin-codex-quota/releases/tag/v0.3.0). Existing installs switch with `bb plugin update codex-quota --range '^0.3.0'` and keep their settings. The server reads quota through `provider-usage.v1` and, for Codex manual resets, a read-only Codex CLI request on the chat's machine; account identifiers stay on the server.
 
 [Plugin source](https://github.com/ai-babai/bb-plugin-codex-quota) · [BB Marketplace listing](https://getbb.app/marketplace/codex-quota)

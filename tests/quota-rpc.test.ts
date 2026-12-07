@@ -27,7 +27,7 @@ const windows = [
 
 const unavailable = { account: null, error: "unavailable" };
 const refreshFailed = { account: null, error: "refresh_failed" };
-const codex = { id: "codex", label: "Codex", capabilities: { resets: true } };
+const codex = { id: "codex", label: "Codex", brand: "codex", capabilities: { resets: true } };
 
 const readHost = vi.fn();
 const getThread = vi.fn();
@@ -224,15 +224,12 @@ describe("quota RPC", () => {
     expect(getResource).not.toHaveBeenCalled();
   });
 
-  it("does not replace the thread provider with the requested provider", async () => {
+  it("reads a requested subscription on the machine of a chat with another provider", async () => {
     getThread.mockResolvedValue({ providerId: "claude-code", environmentId });
-    const location = { threadId, providerId: "codex" };
 
-    await expect(host.harness.behavior.callRpc("quota", location)).resolves.toStrictEqual(unavailable);
-    await expect(host.harness.behavior.callRpc("availableResets", location)).resolves.toStrictEqual({ count: null });
-    expect(getEnvironment).not.toHaveBeenCalled();
-    expect(listResources).not.toHaveBeenCalled();
-    expect(readHost).not.toHaveBeenCalled();
+    await expect(host.harness.behavior.callRpc("quota", { threadId, providerId: "codex" }))
+      .resolves.toMatchObject({ error: null, account: { plan: "Pro" } });
+    expect(getEnvironment).toHaveBeenCalledWith({ environmentId });
   });
 
   it("does not fall back to Codex for a host request with an unregistered provider", async () => {
@@ -273,7 +270,9 @@ describe("quota RPC", () => {
 
     await expect(host.harness.behavior.callRpc("quota", { threadId, refresh: true }))
       .resolves.toStrictEqual(unavailable);
-    expect(getResource).toHaveBeenCalledOnce();
+    // A failed collection asks once more for a measurement the provider still permits.
+    expect(getResource.mock.calls.map(([input]) => input.refresh))
+      .toStrictEqual(usage.status === "error" ? [true, false] : [true]);
   });
 
   it.each([
@@ -368,7 +367,7 @@ describe("quota collector registration", () => {
     const readQuota = vi.fn<QuotaCollector["readQuota"]>().mockResolvedValue(privateReading);
     const adapter: QuotaAdapter = { id: "example", label: "Example usage", create: () => ({ readQuota }) };
     const multiple = createFakePluginHost({ pluginId: "codex-quota" });
-    const provider = { id: adapter.id, label: adapter.label, capabilities: { resets: false } };
+    const provider = { id: adapter.id, label: adapter.label, brand: adapter.id, capabilities: { resets: false } };
     const location = { hostId, providerId: adapter.id };
 
     try {
@@ -444,5 +443,59 @@ describe("quota collector registration", () => {
     } finally {
       await multiple.harness.lifecycle.dispose();
     }
+  });
+});
+
+describe("subscriptions published through provider-usage.v1", () => {
+  const relayWindows = [
+    { id: "five-hour", label: "5 hours", kind: "five-hour", usedPercent: 79, resetsAt, model: null },
+    { id: "weekly-fable", label: "Weekly · Fable", kind: "weekly", usedPercent: 2, resetsAt, model: "Fable" },
+  ];
+  const shared = { id: "relay-account", providerId: "claude-code", label: "Claude", accountKey: "relay:claude", scope: { kind: "shared" } };
+
+  function relayHost(resources: unknown[]) {
+    const relay = createFakePluginHost({
+      pluginId: "codex-quota",
+      sdk: {
+        threads: { get: getThread },
+        environments: { get: getEnvironment },
+        plugins: {
+          experimental_discoverRpc: async () => [{ pluginId: "relay-usage" }],
+          async callRpc({ pluginId, method, outputSchema }: Parameters<BbPluginApi["sdk"]["plugins"]["callRpc"]>[0]) {
+            if (pluginId !== "relay-usage") throw new Error(`Unexpected provider RPC: ${pluginId}/${method}`);
+            if (method === "provider-usage.v1.listResources") return outputSchema.parse({ resources });
+            return outputSchema.parse({ accountKey: "relay:claude", observedAt,
+              usage: { status: "ok", accountEmail, planLabel: "Max", windows: relayWindows } });
+          },
+        },
+      } as never,
+    });
+    createQuotaPlugin(quotaAdapters)(relay.bb);
+    return relay;
+  }
+
+  it("lists another plugin's shared account and reads it for any chat's machine", async () => {
+    const relay = relayHost([shared]);
+    try {
+      const claude = { id: "relay-usage:claude-code", label: "Claude", brand: "claude-code", capabilities: { resets: false } };
+      await expect(relay.harness.behavior.callRpc("listProviders", {})).resolves.toStrictEqual({ providers: [codex, claude] });
+      const location = { threadId, providerId: claude.id };
+      const expectedSourceKey = (await relay.harness.behavior.callRpc("resolveSource", location) as { sourceKey: string }).sourceKey;
+      await expect(relay.harness.behavior.callRpc("quota", { ...location, expectedSourceKey })).resolves.toStrictEqual({
+        error: null,
+        account: { plan: "Max", observedAt, windows: [
+          { id: "five-hour", label: "5 hours", kind: "five-hour", remaining: 21, resetsAt },
+          { id: "weekly-fable", label: "Weekly · Fable", kind: "weekly", model: "Fable", remaining: 98, resetsAt },
+        ] },
+      });
+    } finally { await relay.harness.lifecycle.dispose(); }
+  });
+
+  it("leaves a subscription unknown when two accounts could answer for it", async () => {
+    const relay = relayHost([shared, { ...shared, id: "second-account", accountKey: "relay:other" }]);
+    try {
+      await expect(relay.harness.behavior.callRpc("quota", { threadId, providerId: "relay-usage:claude-code" }))
+        .resolves.toStrictEqual(unavailable);
+    } finally { await relay.harness.lifecycle.dispose(); }
   });
 });
