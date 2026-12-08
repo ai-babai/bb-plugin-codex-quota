@@ -8,7 +8,7 @@ Hover over the indicator or tap it to open the card. Every subscription lists it
 
 ## Make it yours
 
-Open the gear in the card. Tick up to four limits, choose **Ring** or **Columns**, and give each limit one of five colours that stay distinct in light and dark themes. Set the refresh interval and show the indicator in the chat, the sidebar or both. By default it shows two limits, one from each of the first two subscriptions.
+Open the gear in the card. Tick up to four limits for the ring or five for columns, drag them into the order you like, and give each one of five colours that stay distinct in light and dark themes; a newly connected subscription takes a colour nobody else wears. Hide limits you never use from the card with one tap on the eye. Set the refresh interval and show the indicator in the chat, the sidebar or both. By default it shows two limits, one from each of the first two subscriptions.
 
 ## Works with more than Codex and Claude
 

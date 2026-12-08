@@ -69,10 +69,14 @@ function WindowRow({ window, siblings, fresh, now, format, tone }: {
   </div>;
 }
 
-/** Each bar wears its limit's colour, so the card doubles as the indicator's legend. */
-export function QuotaWindowList({ windows, fresh, now, format, tone }: {
-  windows: readonly QuotaWindow[]; fresh: boolean; now: number; format: QuotaFormat; tone: (window: QuotaWindow) => string;
+/**
+ * Each bar wears its limit's colour, so the card doubles as the indicator's legend. Names come from
+ * every limit of the subscription, so one stays "all models" even when the model limit is hidden.
+ */
+export function QuotaWindowList({ windows, siblings = windows, fresh, now, format, tone }: {
+  windows: readonly QuotaWindow[]; siblings?: readonly QuotaWindow[]; fresh: boolean; now: number; format: QuotaFormat;
+  tone: (window: QuotaWindow) => string;
 }) {
   return <div className="grid gap-3.5">{windows.map(window =>
-    <WindowRow key={window.id} window={window} siblings={windows} fresh={fresh} now={now} format={format} tone={tone(window)} />)}</div>;
+    <WindowRow key={window.id} window={window} siblings={siblings} fresh={fresh} now={now} format={format} tone={tone(window)} />)}</div>;
 }

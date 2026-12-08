@@ -182,11 +182,15 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
     },
     ringWindows: {
       type: "string", label: "Limits in the ring", default: "",
-      description: "Chosen in the ring's settings. A JSON list of up to four subscription/limit keys; empty shows the first limit of up to two subscriptions.",
+      description: "Chosen in the ring's settings. A JSON list of up to five subscription/limit keys in display order; the ring shows the first four. Empty shows two limits.",
     },
     ringColors: {
       type: "string", label: "Limit colours", default: "",
       description: "Chosen in the indicator's settings. A JSON object from limit key to a palette colour.",
+    },
+    hiddenWindows: {
+      type: "string", label: "Limits hidden from the card", default: "",
+      description: "Chosen in the indicator's settings. A JSON list of subscription/limit keys the card leaves out; limits in the indicator always show.",
     },
     indicator: {
       type: "select", label: "Indicator", options: ["ring", "columns"],

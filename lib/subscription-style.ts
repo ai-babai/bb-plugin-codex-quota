@@ -24,17 +24,35 @@ export function isColorId(value: unknown): value is ColorId {
 }
 
 const brandColors: Record<string, ColorId> = { codex: "blue", "claude-code": "terracotta" };
-const spare: ColorId[] = ["gold", "plum", "sky"];
 
-/** Each provider family starts in its own colour; families without one take the spare colours in order. */
-export function brandTones(brandsInOrder: readonly string[]) {
-  let next = 0;
-  const assigned = new Map<string, BrandTone>();
-  for (const brand of brandsInOrder) {
-    if (assigned.has(brand)) continue;
-    assigned.set(brand, tone(brandColors[brand] ?? spare[next++ % spare.length]));
+type Subscription = { id: string; brand: string };
+
+/**
+ * Colours in the indicator. A picked colour stays. Every other subscription in the indicator takes
+ * its own colour when it is free, otherwise the first palette colour nobody there wears yet, so a
+ * newly connected subscription never repeats one already shown. Limits wear their subscription's
+ * colour unless picked. Subscriptions outside the indicator get a colour the same way without
+ * claiming it.
+ */
+export function assignTones(chosen: readonly { key: string; subscription: Subscription }[],
+  subscriptions: readonly Subscription[], picked: Record<string, ColorId>) {
+  const used = new Set(chosen.flatMap(({ key }) => picked[key] ? [picked[key]] : []));
+  const own = new Map<string, ColorId>();
+  const free = (brand: string) => {
+    const preferred = brandColors[brand];
+    return preferred && !used.has(preferred) ? preferred : colorIds.find(id => !used.has(id)) ?? preferred ?? colorIds[0];
+  };
+  for (const { key, subscription } of chosen) {
+    if (own.has(subscription.id) || picked[key]) continue;
+    const id = free(subscription.brand);
+    own.set(subscription.id, id);
+    used.add(id);
   }
-  return assigned;
+  for (const subscription of subscriptions) if (!own.has(subscription.id)) own.set(subscription.id, free(subscription.brand));
+  return {
+    subscription: (id: string) => tone(own.get(id) ?? colorIds[0]),
+    limit: (key: string, subscriptionId: string) => tone(picked[key] ?? own.get(subscriptionId) ?? colorIds[0]),
+  };
 }
 
 /** Colours the user picked per limit, keyed like the ring choice. Unknown entries are ignored. */

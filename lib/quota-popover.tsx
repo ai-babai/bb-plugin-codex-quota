@@ -83,6 +83,8 @@ export function QuotaPopover({ label, title, trigger, children, onRefresh, surfa
       {trigger}
     </Popover.Trigger>
     <Popover.Portal>
+      {/* On phones BB enlarges the text scale; the card gets more width and a step smaller text instead,
+          so limits read on one line without wrapping. */}
       <Popover.Content {...scope} tabIndex={-1}
         side={surface === "sidebar" ? "right" : "top"} align="end"
         sideOffset={surface === "sidebar" ? 1 : 8} collisionPadding={surface === "sidebar" ? 8 : 0}
@@ -98,6 +100,8 @@ export function QuotaPopover({ label, title, trigger, children, onRefresh, surfa
         }}
         onCloseAutoFocus={event => { if (passive.current) event.preventDefault(); }}
         className="z-50 grid w-60 max-w-[calc(100vw-2rem)] gap-2 rounded-md border border-border bg-popover p-2 text-xs text-popover-foreground shadow-md outline-none
+          [@media(width<=767px)_and_(pointer:coarse)]:w-80 [@media(width<=767px)_and_(pointer:coarse)]:p-3
+          [@media(width<=767px)_and_(pointer:coarse)]:[--text-xs:0.8125rem] [@media(width<=767px)_and_(pointer:coarse)]:[--text-sm:0.875rem]
           data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95
           data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95
           motion-reduce:animate-none!">

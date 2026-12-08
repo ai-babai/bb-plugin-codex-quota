@@ -5,12 +5,11 @@ import { renderSlot, type RenderSlotOptions } from "@get-bb/plugin-sdk/testing/a
 import { afterEach, expect, it, vi } from "vitest";
 import { QuotaPopover } from "../lib/quota-popover";
 import { QuotaSettingsCard, type QuotaSettingsSurface, type RingSettings } from "../lib/quota-settings";
-import { tone, type ColorId } from "../lib/subscription-style";
 
 const notify = vi.hoisted(() => ({ success: vi.fn() }));
 vi.mock("sonner", () => ({ toast: notify }));
 
-const noLimits: RingSettings = { options: [], chosen: [], colors: {} };
+const noLimits: RingSettings = { options: [], chosen: [], colors: {}, providers: [] };
 
 function Card({ surface, ring = noLimits }: { surface?: QuotaSettingsSurface; ring?: RingSettings }) {
   return <>
@@ -241,18 +240,17 @@ it("does not toast an unsuccessful hide and lets keyboard users retry", async ()
   expect(notify.success).toHaveBeenCalledTimes(1);
 });
 
-it("chooses up to four limits, the indicator style and a limit's colour, and saves only what changed", async () => {
+it("adds limits in order, allows five as columns, reorders, recolours and saves only what changed", async () => {
   const provider = (id: string, label: string, brand: string) => ({ id, label, brand, capabilities: { resets: false } });
   const codex = provider("codex", "Codex", "codex");
   const claude = provider("relay:claude-code", "Claude", "claude-code");
-  const option = (owner: typeof codex, id: string, label: string, color: ColorId) => ({
-    key: `${owner.id}/${id}`, provider: owner, label, remaining: 50, tone: tone(color), brandTone: tone(color),
+  const option = (owner: typeof codex, id: string, label: string) => ({
+    key: `${owner.id}/${id}`, provider: owner, label, remaining: 50,
     window: { id, kind: "weekly" as const, label, remaining: 50, resetsAt: null },
   });
-  const options = [option(codex, "five-hour", "5 hours", "blue"), option(codex, "weekly", "Weekly", "blue"),
-    option(claude, "five-hour", "5 hours", "terracotta"), option(claude, "weekly", "Weekly", "terracotta"),
-    option(claude, "weekly-fable", "Weekly · Fable", "terracotta")];
-  const ring: RingSettings = { options, chosen: ["codex/weekly", "relay:claude-code/five-hour"], colors: {} };
+  const options = [option(codex, "five-hour", "5 hours"), option(codex, "weekly", "Weekly"),
+    option(claude, "five-hour", "5 hours"), option(claude, "weekly", "Weekly"), option(claude, "weekly-fable", "Weekly · Fable")];
+  const ring: RingSettings = { options, chosen: ["codex/weekly", "relay:claude-code/five-hour"], colors: {}, providers: [codex, claude] };
   const persisted = { language: "en" };
   const updateSettings = vi.fn(async ({ values }: { pluginId: string; values: Record<string, unknown> }) => {
     Object.assign(persisted, values);
@@ -261,20 +259,77 @@ it("chooses up to four limits, the indicator style and a limit's colour, and sav
   renderSlot({ component: Card }, { ring }, { pluginId: "codex-quota", settings: persisted, sdk: { plugins: { updateSettings } } });
   openSettings(screen.getByRole("button", { name: "Quota ring" }));
 
-  const claudeGroup = within(screen.getByRole("group", { name: "Claude" }));
   expect(screen.getByText("2 of 4")).toBeTruthy();
-  fireEvent.click(claudeGroup.getByRole("checkbox", { name: "Weekly · Fable" }));
+  const claudeMore = () => within(screen.getByRole("group", { name: "Claude" }));
+  fireEvent.click(claudeMore().getByRole("checkbox", { name: "Weekly · Fable" }));
   fireEvent.click(within(screen.getByRole("group", { name: "Codex" })).getByRole("checkbox", { name: "5 hours" }));
-  expect((claudeGroup.getByRole("checkbox", { name: "Weekly" }) as HTMLInputElement).disabled).toBe(true);
+  // The ring holds four; columns take a fifth.
+  expect((claudeMore().getByRole("checkbox", { name: "Weekly" }) as HTMLInputElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("radio", { name: /Columns/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Colour: Weekly · Fable" }));
+  fireEvent.click(claudeMore().getByRole("checkbox", { name: "Weekly" }));
+  expect(screen.getByText("5 of 5")).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Move: Claude · Weekly · Fable" }), { key: "ArrowUp" });
+  fireEvent.click(screen.getByRole("button", { name: "Colour: Claude · Weekly · Fable" }));
   fireEvent.click(screen.getByRole("radio", { name: "Plum" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
 
   expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ pluginId: "codex-quota", values: {
-    // The indicator follows the list order, whatever order the boxes were ticked in.
-    ringWindows: JSON.stringify(["codex/five-hour", "codex/weekly", "relay:claude-code/five-hour", "relay:claude-code/weekly-fable"]),
+    ringWindows: JSON.stringify(["codex/weekly", "relay:claude-code/weekly-fable", "relay:claude-code/five-hour",
+      "codex/five-hour", "relay:claude-code/weekly"]),
     ringColors: JSON.stringify({ "relay:claude-code/weekly-fable": "plum" }),
     indicator: "columns",
+  } });
+});
+
+it("drags a limit by its handle to where the pointer is", async () => {
+  const codex = { id: "codex", label: "Codex", brand: "codex", capabilities: { resets: false } };
+  const option = (id: string, label: string) => ({ key: `codex/${id}`, provider: codex, label, remaining: 50,
+    window: { id, kind: "weekly" as const, label, remaining: 50, resetsAt: null } });
+  const options = [option("five-hour", "5 hours"), option("weekly", "Weekly"), option("daily", "Daily")];
+  const ring: RingSettings = { options, chosen: options.map(item => item.key), colors: {}, providers: [codex] };
+  const persisted = { language: "en" };
+  const updateSettings = vi.fn(async ({ values }: { pluginId: string; values: Record<string, unknown> }) =>
+    ({ ok: true as const, schema: {}, values: { ...persisted, ...values } }));
+  renderSlot({ component: Card }, { ring }, { pluginId: "codex-quota", settings: persisted, sdk: { plugins: { updateSettings } } });
+  openSettings(screen.getByRole("button", { name: "Quota ring" }));
+  const rows = [...document.querySelectorAll("ol > li")] as HTMLElement[];
+  rows.forEach((row, index) => { row.getBoundingClientRect = () => ({ top: index * 30, height: 30 }) as DOMRect; });
+  const handle = screen.getByRole("button", { name: "Move: Codex · 5 hours" });
+  handle.setPointerCapture = () => {};
+
+  fireEvent.pointerDown(handle, { pointerId: 1, clientY: 15 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientY: 80 });
+  fireEvent.pointerUp(handle, { pointerId: 1 });
+  // The row settles into its slot before the order changes.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+
+  expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ pluginId: "codex-quota", values: {
+    ringWindows: JSON.stringify(["codex/weekly", "codex/daily", "codex/five-hour"]),
+  } });
+});
+
+it("hides a limit from the card with its eye and shows it again once it joins the indicator", async () => {
+  const codex = { id: "codex", label: "Codex", brand: "codex", capabilities: { resets: false } };
+  const option = (id: string, label: string) => ({ key: `codex/${id}`, provider: codex, label, remaining: 50,
+    window: { id, kind: "weekly" as const, label, remaining: 50, resetsAt: null } });
+  const options = [option("five-hour", "5 hours"), option("weekly", "Weekly"), option("daily", "Daily")];
+  const ring: RingSettings = { options, chosen: ["codex/five-hour"], colors: {}, providers: [codex] };
+  const persisted = { language: "en", hiddenWindows: JSON.stringify(["codex/daily"]) };
+  const updateSettings = vi.fn(async ({ values }: { pluginId: string; values: Record<string, unknown> }) =>
+    ({ ok: true as const, schema: {}, values: { ...persisted, ...values } }));
+  renderSlot({ component: Card }, { ring }, { pluginId: "codex-quota", settings: persisted, sdk: { plugins: { updateSettings } } });
+  openSettings(screen.getByRole("button", { name: "Quota ring" }));
+
+  const eye = (label: string) => screen.getByRole("button", { name: `In card: Codex · ${label}` });
+  expect(eye("Daily").getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(eye("Weekly"));
+  expect(eye("Weekly").getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Daily" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+
+  expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ pluginId: "codex-quota", values: {
+    ringWindows: JSON.stringify(["codex/five-hour", "codex/daily"]),
+    hiddenWindows: JSON.stringify(["codex/weekly"]),
   } });
 });

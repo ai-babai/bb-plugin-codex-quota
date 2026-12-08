@@ -36,7 +36,7 @@ The indicator sits beside the context meter in every chat, whatever provider the
 - **Band** across the fill marks the time left until the reset.
 - **Fill below the band** means the quota is running out faster than the clock.
 
-With two limits the ring splits into a left and a right half that fill from the bottom, like communicating vessels. With three or four, the sectors go clockwise from the top. A grey sector means that limit has no current reading. A spinner means the first reading is loading, and a **?** means no subscription could be read.
+With two limits the ring splits into a left and a right half that fill from the bottom, like communicating vessels. With three or four, the sectors go clockwise from the top. Columns take up to five, left to right. A grey sector means that limit has no current reading. A spinner means the first reading is loading, and a **?** means no subscription could be read.
 
 Hover over the indicator, tap it on a phone, or focus it and press **Enter** to open the card. Each subscription lists its plan and every limit: what is left, a bar with the same time band, the countdown and the reset time. A weekly limit for one model, such as Opus, is named after it, and the general weekly limit then reads **all models**. For Codex, the lightning bolt shows the available manual resets; hover over or tap it to see when they expire. **Esc** closes the card.
 
@@ -44,15 +44,17 @@ Hover over the indicator, tap it on a phone, or focus it and press **Enter** to 
 
 Open the card and select the gear.
 
-1. **Pick the limits.** Tick up to four. Without a choice the indicator shows two: the first limit of each of the first two subscriptions. Sectors follow the order of the list.
+1. **Pick the limits.** Tick them under **More limits**: up to four for the ring, five for columns. Without a choice the indicator shows two: the first limit of each of the first two subscriptions.
 2. **Pick the style.** **Ring** or **Columns**. Each button previews your limits as they will look.
-3. **Pick a colour.** Next to a ticked limit, select its colour dot and choose one of five: terracotta, blue, ochre, plum or sky. Choosing the subscription's own colour restores the default.
-4. Set the refresh **Interval** and where the indicator appears: **Chat**, **Sidebar** or both.
-5. Select **Save**.
+3. **Set the order.** Drag a limit by its handle, or focus the handle and press **Arrow Up** or **Arrow Down**. If you keep five and switch to the ring, it shows the first four.
+4. **Pick a colour.** Next to a limit, select its colour dot and choose one of five: terracotta, blue, ochre, plum or sky.
+5. **Tidy the card.** Under **More limits**, select the eye next to a limit you do not use to leave it out of the card. Limits in the indicator always show.
+6. Set the refresh **Interval** and where the indicator appears: **Chat**, **Sidebar** or both.
+7. Select **Save**.
 
 <img src="docs/screenshots/customize-en.png" width="900" alt="Indicator settings with ticked limits, the ring and columns styles and the five-colour palette, next to the card in the dark theme">
 
-The five colours were checked against light and dark backgrounds so that any two stay distinguishable. Codex starts blue and Claude starts terracotta. The bars in the card wear the same colours, so the card doubles as the indicator's legend.
+The five colours were checked against light and dark backgrounds so that any two stay distinguishable. Codex starts blue and Claude starts terracotta when those are free; a newly connected subscription takes the first colour nobody in the indicator wears yet. The bars in the card wear the same colours, so the card doubles as the indicator's legend.
 
 <details>
 <summary>Settings from the CLI</summary>
@@ -63,7 +65,7 @@ bb plugin config codex-quota set refreshIntervalSeconds 300
 bb plugin config codex-quota set indicator columns
 ```
 
-The interval is in seconds; `0` turns off the timer. Limits and colours are easiest to pick in the indicator settings; they are stored in `ringWindows` and `ringColors` under keys of the form `<subscription id>/<limit id>`. Set `refreshOnHover` or `refreshOnPress` to `false` to turn off that refresh trigger. By default, readings refresh every two minutes while the page is visible, and hovering over or pressing the indicator refreshes them at once.
+The interval is in seconds; `0` turns off the timer. Limits, colours and hidden limits are easiest to pick in the indicator settings; they are stored in `ringWindows`, `ringColors` and `hiddenWindows` under keys of the form `<subscription id>/<limit id>`. Set `refreshOnHover` or `refreshOnPress` to `false` to turn off that refresh trigger. By default, readings refresh every two minutes while the page is visible, and hovering over or pressing the indicator refreshes them at once.
 
 </details>
 

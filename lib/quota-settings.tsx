@@ -3,7 +3,7 @@ import { experimental_Icon as Icon, experimental_usePluginId, useSdk, useSetting
 import { toast } from "sonner";
 import { IntervalHelp } from "./interval-help";
 import { usePinQuotaPopover } from "./quota-popover";
-import { indicatorStyle, parseRingChoice, type IndicatorStyle } from "./ring-choice";
+import { indicatorStyle, parseKeys, parseRingChoice, type IndicatorStyle } from "./ring-choice";
 import { RingChoices, type RingSettings } from "./ring-settings";
 import { parseColors, type ColorId } from "./subscription-style";
 
@@ -15,6 +15,7 @@ interface QuotaSettingsValues {
   showInSidebar: boolean;
   ringWindows: string[];
   ringColors: Record<string, ColorId>;
+  hiddenWindows: string[];
   indicator: IndicatorStyle;
 }
 
@@ -43,6 +44,7 @@ function readSettings(values: Record<string, unknown>, ring: RingSettings): Quot
     ringWindows: parseRingChoice(values.ringWindows)?.filter(key => ring.chosen.includes(key) || ring.options.some(option => option.key === key))
       ?? [...ring.chosen],
     ringColors: parseColors(values.ringColors),
+    hiddenWindows: parseKeys(values.hiddenWindows) ?? [],
     indicator: indicatorStyle(values.indicator),
   };
 }
@@ -52,9 +54,9 @@ const buttonClass = `inline-flex items-center justify-center gap-1 rounded px-1 
 const turnStyles = `
 @keyframes codex-quota-turn { from { opacity: .5; transform: perspective(500px) rotateY(-12deg); } to { opacity: 1; transform: perspective(500px) rotateY(0); } }
 [data-codex-quota-side] { animation: codex-quota-turn 140ms ease-out; }
-[data-codex-quota-gear] { width: 24px; height: 24px; padding: 0; }
-[data-codex-quota-back] { min-height: 24px; min-width: 24px; }
-@media (any-pointer: coarse) { [data-codex-quota-gear] { width: 28px; height: 28px; } [data-codex-quota-back] { min-height: 28px; min-width: 28px; } }
+[data-codex-quota-gear] { width: 24px; height: 24px; padding: 0; margin-left: -6px; }
+[data-codex-quota-back] { min-height: 24px; min-width: 24px; margin-left: -4px; }
+@media (any-pointer: coarse) { [data-codex-quota-gear] { width: 28px; height: 28px; margin-left: -8px; } [data-codex-quota-back] { min-height: 28px; min-width: 28px; } }
 @media (prefers-reduced-motion: reduce) { [data-codex-quota-side] { animation: none; } }
 `;
 
@@ -215,16 +217,17 @@ function QuotaSettingsForm({ initial, ring, language, surface, backButton }: {
     }
   }
 
-  return <form ref={formRef} aria-label={text.settings} className="group/settings @container grid gap-1.5 text-xs leading-4" noValidate onSubmit={event => { void save(event); }} lang={locale}
+  return <form ref={formRef} aria-label={text.settings} className="group/settings @container grid gap-2 text-xs leading-4" noValidate onSubmit={event => { void save(event); }} lang={locale}
     onPointerDownCapture={event => { event.currentTarget.dataset.pointer = ""; }}>
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
       {backButton}
       <SaveButton status={status} dirty={dirty} text={text} />
     </div>
-    <fieldset disabled={status === "saving"} className="grid min-w-0 gap-1.5 disabled:opacity-60">
-      <RingChoices ring={ring} chosen={draft.ringWindows} colors={draft.ringColors} style={draft.indicator} language={locale}
-        onChange={ringWindows => edit({ ringWindows })} onColors={ringColors => edit({ ringColors })} onStyle={indicator => edit({ indicator })} />
-      <div className="grid gap-1 border-t border-border pt-1.5">
+    <fieldset disabled={status === "saving"} className="grid min-w-0 gap-2.5 disabled:opacity-60">
+      <RingChoices ring={ring} chosen={draft.ringWindows} colors={draft.ringColors} hidden={draft.hiddenWindows} style={draft.indicator} language={locale}
+        onChange={ringWindows => edit({ ringWindows })} onColors={ringColors => edit({ ringColors })} onHidden={hiddenWindows => edit({ hiddenWindows })}
+        onStyle={indicator => edit({ indicator })} />
+      <div className="grid gap-1 border-t border-border pt-2.5">
         <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex min-w-0 items-center">
             <label htmlFor={`${id}-interval`}>{text.interval}</label>

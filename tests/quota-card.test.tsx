@@ -88,7 +88,7 @@ beforeEach(() => {
   client.current = { call: rpc.call };
   rpc.call.mockResolvedValue({ providers });
   composer.selection.providerId = "codex";
-  Object.assign(settings.values, { language: "en", showInChat: true, refreshOnHover: true, refreshOnPress: true });
+  Object.assign(settings.values, { language: "en", showInChat: true, refreshOnHover: true, refreshOnPress: true, hiddenWindows: "" });
 });
 
 afterEach(() => { cleanup(); dispose?.(); });
@@ -109,6 +109,16 @@ it("places the indicator beside context with two limits by default and lists eve
     ...threadLocation, expectedSourceKey: fixtureSource(threadLocation), includeExpiries: false,
   });
   expect(rpc.call).toHaveBeenCalledWith("quota", threadRefresh());
+});
+
+it("leaves limits hidden in the settings out of the card, but never one the indicator shows", async () => {
+  Object.assign(settings.values, { hiddenWindows: JSON.stringify(["codex/daily", "codex/five-hour"]) });
+  respondWith(quota([windowData("five-hour", 78, 3), windowData("weekly", 46, 52), windowData("daily", 90, 12)]));
+  showDisk();
+  const ring = await screen.findByRole("button", { name: "Subscription limits: Codex, 5 hours 78%; Codex, Weekly 46%" });
+  fireEvent.pointerOver(ring, { pointerType: "mouse" });
+  await screen.findByRole("heading", { name: "Codex · Pro" });
+  expect(screen.getAllByRole("meter").map(meter => meter.getAttribute("aria-label"))).toEqual(["5 hours: left", "Weekly: left"]);
 });
 
 it("uses the saved language and refresh triggers and marks elapsed windows stale", async () => {
