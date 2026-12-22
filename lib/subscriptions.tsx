@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSettings } from "@get-bb/plugin-sdk/app";
+import { experimental_Icon as Icon, useSettings } from "@get-bb/plugin-sdk/app";
 import type { Quota, QuotaLocation, QuotaProvider, QuotaWindow } from "../server";
+import { actionClass, CardActions, CardBody } from "./card-layout";
 import { getQuotaFormat, isFresh } from "./format";
 import { QuotaPopover } from "./quota-popover";
 import { QuotaSettingsCard } from "./quota-settings";
@@ -31,7 +32,7 @@ function SubscriptionFeed({ provider, scope, interval, onFeed }: {
 }) {
   const key = scopeKey(scope);
   const location = useMemo<QuotaLocation>(() => ({ ...JSON.parse(key) as QuotaScope, providerId: provider.id }), [key, provider.id]);
-  const { data, now, load, loading, sourceKey } = useQuota(location, interval, true);
+  const { data, now, load, loading, sourceKey } = useQuota(location, interval);
   const fresh = isFresh(data?.account?.observedAt ?? null, now);
   const resets = useAvailableResetCount({ location, sourceKey, quota: data }, fresh, provider.capabilities.resets);
   useEffect(() => {
@@ -124,9 +125,10 @@ export function SubscriptionsQuota({ scope, surface }: { scope: QuotaScope; surf
   const { values, format } = ring;
   const interval = typeof values?.refreshIntervalSeconds === "number" ? values.refreshIntervalSeconds : undefined;
 
+  const refreshAll = () => Promise.all(ring.feeds.map(feed => feed.load(true)));
   function refresh(input: "hover" | "press") {
     const enabled = input === "hover" ? values?.refreshOnHover : values?.refreshOnPress;
-    if (enabled !== false) for (const feed of ring.feeds) void feed.load(true);
+    if (enabled !== false) void refreshAll();
   }
 
   const visible = ring.loading || ring.failed || ring.withData.length > 0;
@@ -140,18 +142,34 @@ export function SubscriptionsQuota({ scope, surface }: { scope: QuotaScope; surf
     {visible && <QuotaPopover surface={surface} label={ring.label} title={format.text.limits} onRefresh={refresh}
       trigger={<QuotaIndicator style={ring.style} sectors={ring.sectors} loading={ring.loading && ring.sectors.length === 0} />}>
       <QuotaSettingsCard surface={surface} ring={{ options: ring.options, chosen: ring.keys, colors: ring.colors, providers: ring.providers }}>{settingsButton => <>
-        <div className="flex items-center gap-1">
-          {settingsButton}
-          <h3 className="mr-auto min-w-0 wrap-anywhere text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{format.text.limits}</h3>
-        </div>
-        {ring.withData.length === 0
+        <CardBody>
+          <h3 className="wrap-anywhere text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{format.text.limits}</h3>
+          {ring.withData.length === 0
           ? <p role="status" className="text-muted-foreground">{ring.loading ? format.text.loading : format.text.unavailable}</p>
           : sections.map(({ feed, windows }) => <SubscriptionSection key={feed.provider.id} feed={feed} windows={windows} tone={ring.tones.subscription(feed.provider.id)}
             windowTone={window => ring.tones.limit(`${feed.provider.id}/${window.id}`, feed.provider.id).bg} format={format} />)}
+        </CardBody>
+        <CardActions>{settingsButton}<RefreshButton label={format.text.refresh} onRefresh={refreshAll} /></CardActions>
       </>}</QuotaSettingsCard>
     </QuotaPopover>}
   </>;
 }
+
+/** Turns for at least a moment, so a press is answered even when the reading comes back at once. */
+function RefreshButton({ label, onRefresh }: { label: string; onRefresh: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  async function press() {
+    setBusy(true);
+    await Promise.all([onRefresh(), new Promise(resolve => window.setTimeout(resolve, 600))]);
+    setBusy(false);
+  }
+  return <button type="button" aria-busy={busy} disabled={busy} className={actionClass} onClick={() => { void press(); }}>
+    {label}<Icon name="RotateCcw" aria-hidden="true" className={`size-3.5 ${busy ? "motion-safe:animate-spin [animation-direction:reverse]" : ""}`} />
+  </button>;
+}
+
+/** Older than the default poll by a margin: worth saying how old, though not yet outdated. */
+const agedAfterMs = 5 * 60_000;
 
 function SubscriptionSection({ feed, windows, tone, windowTone, format }: {
   feed: Feed; windows: readonly QuotaWindow[]; tone: BrandTone; windowTone: (window: QuotaWindow) => string; format: ReturnType<typeof getQuotaFormat>;
@@ -159,10 +177,12 @@ function SubscriptionSection({ feed, windows, tone, windowTone, format }: {
   const { provider, data, sourceKey, location, now, fresh, resets } = feed;
   const account = data!.account!;
   const plan = account.plan && account.plan !== provider.label ? ` · ${account.plan}` : "";
+  const age = account.observedAt === null ? 0 : now - account.observedAt;
   return <section aria-label={provider.label} className="grid gap-2.5 border-t border-border pt-2.5 first-of-type:border-t-0 first-of-type:pt-0.5">
     <div className="flex min-h-4 items-center gap-1.5">
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone.bg}`} />
       <h4 className="mr-auto min-w-0 wrap-anywhere font-medium">{provider.label}{plan}</h4>
+      {age >= agedAfterMs && <span className="shrink-0 text-muted-foreground tabular-nums">{format.formatCountdown(age)} {format.text.ago}</span>}
       {provider.capabilities.resets && sourceKey !== null &&
         <ResetCount key={JSON.stringify([sourceKey, account.plan])} location={location} sourceKey={sourceKey} quota={data}
           count={resets} format={format} />}

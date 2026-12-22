@@ -330,6 +330,9 @@ describe("available manual resets", () => {
     expect(readHost).toHaveBeenCalledWith(expect.objectContaining({
       method: "availableResets", hostId, input: { accountKey, includeExpiries: false },
     }));
+    // Another page or poll soon after shares the count instead of starting Codex again.
+    await expect(host.harness.behavior.callRpc("availableResets", { threadId })).resolves.toEqual({ count });
+    expect(readHost).toHaveBeenCalledTimes(1);
   });
 
   it("requests expiration dates only when asked", async () => {
@@ -453,6 +456,9 @@ describe("subscriptions published through provider-usage.v1", () => {
   ];
   const shared = { id: "relay-account", providerId: "claude-code", label: "Claude", accountKey: "relay:claude", scope: { kind: "shared" } };
 
+  let publishers: { pluginId: string }[];
+  beforeEach(() => { publishers = [{ pluginId: "relay-usage" }]; });
+
   function relayHost(resources: unknown[]) {
     const relay = createFakePluginHost({
       pluginId: "codex-quota",
@@ -460,7 +466,7 @@ describe("subscriptions published through provider-usage.v1", () => {
         threads: { get: getThread },
         environments: { get: getEnvironment },
         plugins: {
-          experimental_discoverRpc: async () => [{ pluginId: "relay-usage" }],
+          experimental_discoverRpc: async () => publishers,
           async callRpc({ pluginId, method, outputSchema }: Parameters<BbPluginApi["sdk"]["plugins"]["callRpc"]>[0]) {
             if (pluginId !== "relay-usage") throw new Error(`Unexpected provider RPC: ${pluginId}/${method}`);
             if (method === "provider-usage.v1.listResources") return outputSchema.parse({ resources });
@@ -488,6 +494,9 @@ describe("subscriptions published through provider-usage.v1", () => {
           { id: "weekly-fable", label: "Weekly · Fable", kind: "weekly", model: "Fable", remaining: 98, resetsAt },
         ] },
       });
+      // Its subscription leaves with the plugin.
+      publishers = [];
+      await expect(relay.harness.behavior.callRpc("listProviders", {})).resolves.toStrictEqual({ providers: [codex] });
     } finally { await relay.harness.lifecycle.dispose(); }
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-codex-quota",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "type": "module",
   "engines": {
     "bb": ">=0.49",
@@ -97,6 +97,7 @@
     "app.tsx",
     "server.ts",
     "host.ts",
+    "lib/card-layout.tsx",
     "lib/codex-adapter.ts",
     "lib/quota-adapter.ts",
     "lib/quota-adapters.ts",
@@ -107,6 +108,9 @@
     "lib/quota-time.ts",
     "lib/portal-scope.ts",
     "lib/quota-popover.tsx",
+    "lib/quota-sheet.tsx",
+    "lib/ring-choice.ts",
+    "lib/ring-settings.tsx",
     "lib/quota-settings.tsx",
     "lib/sidebar-quota.tsx",
     "lib/usage-footer.ts",

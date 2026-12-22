@@ -13,7 +13,9 @@ account identity or provider error bodies to the browser.
 
 Preserve the footer placement beside the context meter, the subscriptions
 indicator (ring or columns that fill from the bottom, with a time band), the
-compact popover and left-to-right depletion of the bars. Colours come only from
+compact popover (on phones a sheet docked above the indicator, which a second tap
+on the same spot closes), Settings and Back in one spot at the
+bottom left, and left-to-right depletion of the bars. Colours come only from
 the validated palette in `lib/subscription-style.ts`; no green. Treat a missing
 or stale quota as unknown.
 

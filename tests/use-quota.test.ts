@@ -162,22 +162,6 @@ it("shares one source's reading with another chat without a second startup read"
   expect(reads()).toHaveLength(1);
 });
 
-it("keeps fallback startup cached, then upgrades pending fallback when Codex is confirmed", async () => {
-  let finishCached!: (value: Quota) => void;
-  rpc.call.mockImplementation(async (method, input) => {
-    if (method === "resolveSource") return { sourceKey };
-    return input.refresh ? response : new Promise<Quota>(resolve => { finishCached = resolve; });
-  });
-  const fallback = renderHook(() => useQuota(codex, 0, false));
-  await settle();
-  const confirmed = renderHook(() => useQuota({ ...codex }, 0, true));
-  await settle();
-  expect(reads().map(([, input]) => input.refresh)).toEqual([false, true]);
-  expect(confirmed.result.current.data).toBe(response);
-  await act(async () => finishCached(quota(3)));
-  expect(fallback.result.current.data).toBe(response);
-});
-
 it("re-resolves identity on manual refresh and ignores a late response from the previous source", async () => {
   const view = renderHook(() => useQuota(codex, 0));
   await settle();

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const output = execFileSync(process.execPath, [
@@ -11,7 +11,9 @@ const output = execFileSync(process.execPath, [
 ], { cwd: new URL("../", import.meta.url), encoding: "utf8" });
 const [pack] = JSON.parse(output);
 
-const expected = new Set(["package.json", ...manifest.files]);
+// Every module under lib is part of the runtime source, so a new one cannot be left out unnoticed.
+const modules = readdirSync(new URL("../lib/", import.meta.url)).map((name) => `lib/${name}`);
+const expected = new Set(["package.json", ...manifest.files, ...modules]);
 const packed = new Set(pack.files.map(({ path }) => path));
 const missing = [...expected].filter((path) => !packed.has(path));
 const unexpected = [...packed].filter((path) => !expected.has(path));

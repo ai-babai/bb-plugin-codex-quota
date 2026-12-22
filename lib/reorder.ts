@@ -46,6 +46,13 @@ export function useSmoothReorder(keys: readonly string[], onMove: (keys: string[
   const dragged = useRef(false);
   const settle = useRef<number | undefined>(undefined);
   useEffect(() => () => { window.clearTimeout(settle.current); window.clearTimeout(hold.current?.timer); }, []);
+  // Rows let a swipe scroll the card, so a held row has to claim the gesture before the browser pans.
+  useEffect(() => {
+    const element = list.current;
+    const claim = (event: TouchEvent) => { if (dragged.current && event.cancelable) event.preventDefault(); };
+    element?.addEventListener("touchmove", claim, { passive: false });
+    return () => element?.removeEventListener("touchmove", claim);
+  }, []);
 
   function begin(key: string, pointerId: number, startY: number, row: HTMLElement) {
     const rows = [...list.current!.querySelectorAll<HTMLElement>(":scope > li")];
@@ -63,6 +70,8 @@ export function useSmoothReorder(keys: readonly string[], onMove: (keys: string[
 
   function down(event: PointerEvent<HTMLElement>, key: string) {
     if (drag || event.button > 0) return;
+    // Touch sends no click after a drag; without this the next tap would be swallowed instead.
+    dragged.current = false;
     const row = event.currentTarget;
     if ((event.target as Element).closest("[data-reorder-handle]")) {
       event.preventDefault();
@@ -84,10 +93,11 @@ export function useSmoothReorder(keys: readonly string[], onMove: (keys: string[
     setDrag({ ...next, to: target(next) });
   }
 
-  function up() {
+  function up(cancelled = false) {
     cancelHold();
     if (!drag || drag.settling) return;
-    const { from, to, heights } = drag;
+    const { from, heights } = drag;
+    const to = cancelled ? from : drag.to;
     const slot = to > from ? sum(heights.slice(from + 1, to + 1)) : -sum(heights.slice(to, from));
     setDrag({ ...drag, dy: slot, settling: true });
     settle.current = window.setTimeout(() => {
@@ -126,7 +136,7 @@ export function useSmoothReorder(keys: readonly string[], onMove: (keys: string[
     rowProps: (key: string, index: number) => ({
       style: rowStyle(index),
       onPointerDown: (event: PointerEvent<HTMLElement>) => down(event, key),
-      onPointerMove: move, onPointerUp: up, onPointerCancel: up, onClickCapture: click,
+      onPointerMove: move, onPointerUp: () => up(), onPointerCancel: () => up(true), onClickCapture: click,
     }),
     handleKeys: step,
   };

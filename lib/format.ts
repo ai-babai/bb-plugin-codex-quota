@@ -8,6 +8,7 @@ const english = {
   manualResets: "Available resets", resets: "Resets", noExpiry: "No expiry", unknownExpiry: "Expiry unavailable", noResets: "No resets left", stale: "outdated", resetsIn: "Resets in", waiting: "Waiting for quota update",
   fiveHour: "5 hours", daily: "Daily", weekly: "Weekly", day: "d", hour: "h", minute: "m",
   limits: "Subscription limits", allModels: "all models",
+  runsOut: "At this pace, runs out in", refresh: "Refresh", ago: "ago",
 };
 
 const en = quotaFormat("en-US", english);
@@ -17,6 +18,7 @@ const ru = quotaFormat("ru-RU", {
   manualResets: "Доступно сбросов", resets: "Сбросы", noExpiry: "Бессрочно", unknownExpiry: "Срок неизвестен", noResets: "Сбросов нет", stale: "устарело", resetsIn: "До сброса", waiting: "Ожидаем обновления лимитов",
   fiveHour: "5 часов", daily: "Сутки", weekly: "Неделя", day: "д", hour: "ч", minute: "мин",
   limits: "Лимиты подписок", allModels: "все модели",
+  runsOut: "Таким темпом кончится через", refresh: "Обновить", ago: "назад",
 });
 
 /** Local calendar days from one date to another, independent of the time of day and DST. */

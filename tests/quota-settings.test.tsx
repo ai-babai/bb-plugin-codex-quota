@@ -156,23 +156,30 @@ it("pins only settings, transfers focus on turn/back, and resets unsaved drafts 
   expect(document.activeElement).toBe(ring);
 });
 
-it("opens and navigates with touch without treating touch entry as hover", async () => {
+it.each(["tablet", "phone"])("opens and navigates with touch on a %s without treating touch entry as hover", async device => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: device === "phone" && query.includes("767px"), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }));
   const { ring } = mount();
   const pointer = { pointerType: "touch", pointerId: 1, isPrimary: true };
+  const changedTouches = [{ clientX: 0, clientY: 0 }];
   function tap(target: HTMLElement) {
     fireEvent.pointerOver(target, pointer);
     fireEvent.pointerDown(target, pointer);
-    fireEvent.touchStart(target);
+    fireEvent.touchStart(target, { changedTouches });
     fireEvent.pointerUp(target, pointer);
-    fireEvent.touchEnd(target);
+    fireEvent.touchEnd(target, { changedTouches });
     fireEvent.click(target, { detail: 1 });
   }
   fireEvent.pointerOver(ring, pointer);
   expect(screen.queryByRole("dialog")).toBeNull();
   tap(ring);
+  // A phone gets a bottom sheet; both put Settings and Back first in the same row of actions.
+  expect(screen.getByRole("dialog").hasAttribute("data-codex-quota-sheet")).toBe(device === "phone");
   tap(screen.getByRole("button", { name: "Settings" }));
   expect(screen.getByRole("spinbutton")).toBeTruthy();
+  expect(document.querySelector("[data-codex-quota-actions]")!.firstElementChild).toBe(screen.getByRole("button", { name: "Back" }));
   tap(screen.getByRole("switch", { name: "Ring in chat" }));
   expect((screen.getByRole("switch", { name: "Ring in chat" }) as HTMLInputElement).checked).toBe(false);
   tap(screen.getByRole("button", { name: "Back" }));
@@ -180,6 +187,7 @@ it("opens and navigates with touch without treating touch entry as hover", async
   tap(ring);
   await act(async () => vi.advanceTimersByTimeAsync(1));
   expect(screen.queryByRole("dialog")).toBeNull();
+  vi.unstubAllGlobals();
 });
 
 it.each([
@@ -302,6 +310,12 @@ it("drags a limit by its handle to where the pointer is", async () => {
   fireEvent.pointerUp(handle, { pointerId: 1 });
   // The row settles into its slot before the order changes.
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+  // Touch ends a drag without a click, so the next tap is a real one.
+  const colour = screen.getByRole("button", { name: "Colour: Codex · Weekly" });
+  fireEvent.pointerDown(colour, { pointerId: 2, clientY: 15 });
+  fireEvent.pointerUp(colour, { pointerId: 2 });
+  fireEvent.click(colour);
+  expect(screen.getByRole("radiogroup", { name: "Colour: Codex · Weekly" })).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
 
   expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ pluginId: "codex-quota", values: {

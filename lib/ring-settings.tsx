@@ -176,7 +176,7 @@ function ChosenRow({ rowKey, dimmed, ring, text, tone: current, picking, lifted,
   return <li {...rowProps} className={chosenRowClass(lifted, dimmed)}>
     <div className="flex min-h-7 items-center gap-0.5 [@media(any-pointer:coarse)]:min-h-9">
       <button type="button" data-reorder-handle="" aria-label={`${text.move}: ${label}`} title={text.dragHint} onKeyDown={onStep}
-        className={`${lead} cursor-grab rounded text-muted-foreground hover:bg-state-hover active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(any-pointer:coarse)]:h-8`}>
+        className={`${lead} touch-none cursor-grab rounded text-muted-foreground hover:bg-state-hover active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(any-pointer:coarse)]:h-8`}>
         <svg aria-hidden="true" width="8" height="12" viewBox="0 0 8 12" fill="currentColor">
           {[2, 6, 10].flatMap(y => [<circle key={`a${y}`} cx="2" cy={y} r="1.1" />, <circle key={`b${y}`} cx="6" cy={y} r="1.1" />])}
         </svg>
@@ -192,7 +192,7 @@ function ChosenRow({ rowKey, dimmed, ring, text, tone: current, picking, lifted,
 }
 
 function chosenRowClass(lifted: boolean, dimmed: boolean) {
-  const base = "grid touch-none select-none rounded bg-popover [-webkit-touch-callout:none]";
+  const base = "grid touch-pan-y select-none rounded bg-popover [-webkit-touch-callout:none]";
   return `${base} ${lifted ? "cursor-grabbing shadow-md ring-1 ring-border [&_label]:bg-transparent!" : ""} ${dimmed ? "opacity-50" : ""}`;
 }
 

@@ -20,7 +20,7 @@ The GitHub READMEs begin with their visible heading because GitHub displays YAML
 - [server.ts](server.ts) discovers every plugin that publishes `provider-usage.v1` and reads it through the [generic collector](lib/provider-usage.ts); [collectors written here](lib/quota-adapters.ts) come first. The [Codex collector](lib/codex-adapter.ts) adds manual resets.
 - [host.ts](host.ts) — read the count and expiry dates of available manual resets from Codex CLI on the thread’s machine.
 - [lib/usage-footer.ts](lib/usage-footer.ts) — footer placement and cleanup.
-- [lib/quota-popover.tsx](lib/quota-popover.tsx) — hover, click and keyboard behavior.
+- [lib/quota-popover.tsx](lib/quota-popover.tsx) — hover, click and keyboard behavior; on phones [quota-sheet.tsx](lib/quota-sheet.tsx) shows the same card as a sheet docked above the indicator, so a second tap on the same spot closes it. [card-layout.tsx](lib/card-layout.tsx) is the frame both sides of the card share: a scrolling body and a fixed row of actions.
 
 ## Development
 

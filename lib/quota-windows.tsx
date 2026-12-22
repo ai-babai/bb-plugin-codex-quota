@@ -1,6 +1,6 @@
 import type { QuotaWindow } from "../server";
 import type { getQuotaFormat } from "./format";
-import { timeLeftPercent, windowLabel } from "./quota-time";
+import { runsOutIn, timeLeftPercent, windowLabel } from "./quota-time";
 
 // Every window uses the same full-width, right-anchored track, so bars compare
 // directly and deplete from left to right.
@@ -58,6 +58,7 @@ function WindowRow({ window, siblings, fresh, now, format, tone }: {
   // The subscription's colour carries the bar; only a nearly spent limit turns red.
   const fill = !current ? "bg-muted-foreground" : window.remaining <= 10 ? "bg-destructive" : tone;
   const amount = `${percent.format(window.remaining)}%`;
+  const runsOut = current ? runsOutIn(window, now) : null;
   return <div className="grid gap-2">
     <div className="flex flex-wrap items-baseline justify-between gap-x-2 leading-4">
       <span className="min-w-0 wrap-anywhere">{label}</span>
@@ -66,6 +67,8 @@ function WindowRow({ window, siblings, fresh, now, format, tone }: {
     <QuotaBar label={`${label}: ${text.remaining}`} remaining={window.remaining} remainingLabel={`${amount} ${text.remaining}`}
       tone={fill} timeLeft={timeLeftPercent(window, now)} />
     {window.resetsAt && Number.isFinite(until) && <ResetTime date={window.resetsAt} until={until} now={now} format={format} />}
+    {/* The band in words, only when the quota will not last until the reset. */}
+    {runsOut !== null && <p className="-mt-1 leading-4 text-warning-text tabular-nums">{text.runsOut} {format.formatCountdown(runsOut)}</p>}
   </div>;
 }
 

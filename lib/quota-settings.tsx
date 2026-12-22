@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { experimental_Icon as Icon, experimental_usePluginId, useSdk, useSettings } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
+import { actionClass, CardActions, CardBody } from "./card-layout";
 import { IntervalHelp } from "./interval-help";
 import { usePinQuotaPopover } from "./quota-popover";
 import { indicatorStyle, parseKeys, parseRingChoice, type IndicatorStyle } from "./ring-choice";
@@ -50,19 +51,15 @@ function readSettings(values: Record<string, unknown>, ring: RingSettings): Quot
 }
 
 const focusClass = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const buttonClass = `inline-flex items-center justify-center gap-1 rounded px-1 text-muted-foreground hover:bg-state-hover hover:text-popover-foreground active:bg-muted active:text-popover-foreground ${focusClass}`;
 const turnStyles = `
 @keyframes codex-quota-turn { from { opacity: .5; transform: perspective(500px) rotateY(-12deg); } to { opacity: 1; transform: perspective(500px) rotateY(0); } }
 [data-codex-quota-side] { animation: codex-quota-turn 140ms ease-out; }
-[data-codex-quota-gear] { width: 24px; height: 24px; padding: 0; margin-left: -6px; }
-[data-codex-quota-back] { min-height: 24px; min-width: 24px; margin-left: -4px; }
-@media (any-pointer: coarse) { [data-codex-quota-gear] { width: 28px; height: 28px; margin-left: -8px; } [data-codex-quota-back] { min-height: 28px; min-width: 28px; } }
 @media (prefers-reduced-motion: reduce) { [data-codex-quota-side] { animation: none; } }
 `;
 
 export type QuotaSettingsSurface = "chat" | "sidebar";
 
-/** Place inside QuotaPopover. Render the supplied gear in the front's header. */
+/** Place inside QuotaPopover. Render the supplied Settings button first in the front's actions; Back takes its place. */
 export function QuotaSettingsCard({ children, surface = "chat", ring }: {
   children: (settingsButton: ReactNode) => ReactNode;
   surface?: QuotaSettingsSurface;
@@ -86,21 +83,20 @@ export function QuotaSettingsCard({ children, surface = "chat", ring }: {
     setSettingsSide(settings);
   }
 
-  const settingsButton = <button ref={gear} type="button" aria-label={text.settings} title={text.settings} data-codex-quota-gear=""
-    className={`shrink-0 ${buttonClass}`} onClick={() => turn(true)}>
-    <Icon name="Settings" aria-hidden="true" className="size-3" />
+  const settingsButton = <button ref={gear} type="button" data-codex-quota-gear="" className={actionClass} onClick={() => turn(true)}>
+    <Icon name="Settings" aria-hidden="true" className="size-3.5" />{text.settings}
   </button>;
-  const backButton = <button ref={back} type="button" data-codex-quota-back="" title={text.back} className={buttonClass} onClick={() => turn(false)}>
-    <Icon name="ChevronLeft" aria-hidden="true" className="size-3" /><span className="sr-only @[11rem]:not-sr-only">{text.back}</span>
+  const backButton = <button ref={back} type="button" data-codex-quota-back="" className={actionClass} onClick={() => turn(false)}>
+    <Icon name="ChevronLeft" aria-hidden="true" className="size-3.5" />{text.back}
   </button>;
 
   return <>
     <style>{turnStyles}</style>
-    <div key={String(settingsSide)} data-codex-quota-side={settingsSide ? "settings" : "quota"} className="grid gap-1.5"
+    <div key={String(settingsSide)} data-codex-quota-side={settingsSide ? "settings" : "quota"} className="flex min-h-0 flex-col"
       lang={values?.language === "ru" ? "ru" : "en"}>
       {settingsSide ? <>
         {values ? <QuotaSettingsForm initial={readSettings(values, ring)} ring={ring} language={values.language} surface={surface} backButton={backButton} />
-          : <div className="@container grid gap-1.5">{backButton}<p role="status">{text.unavailable}</p></div>}
+          : <><CardBody><p role="status">{text.unavailable}</p></CardBody><CardActions>{backButton}</CardActions></>}
       </> : children(settingsButton)}
     </div>
   </>;
@@ -126,11 +122,11 @@ type SaveState = "idle" | "saving" | "saved" | "failed";
 function SaveButton({ status, dirty, text }: { status: SaveState; dirty: boolean; text: typeof copy.en }) {
   const label = { idle: text.save, saving: text.saving, saved: text.saved, failed: text.retry }[status];
   return <button type="submit" data-state={status} disabled={status === "saving" || !dirty}
-    className={`inline-flex min-h-6 items-center justify-center gap-1 ml-auto rounded border px-2 font-medium ${focusClass} ${!dirty && status === "idle" ? "invisible" : ""} ${dirty
+    className={`inline-flex min-h-7 items-center justify-center gap-1 rounded border px-3 font-medium [@media(any-pointer:coarse)]:min-h-10 [@media(any-pointer:coarse)]:px-5 ${focusClass} ${!dirty && status === "idle" ? "invisible" : ""} ${dirty
       ? "border-popover-foreground/50 bg-popover-foreground/5 text-popover-foreground hover:bg-popover-foreground/10 active:bg-popover-foreground/15 active:shadow-inner"
       : "border-transparent text-muted-foreground"}`}>
     {status === "saved" && <Icon name="Check" aria-hidden="true" className="size-3" />}
-    <span role={status === "saved" ? "status" : undefined} className={status === "saved" ? "sr-only @[11rem]:not-sr-only" : undefined}>{label}</span>
+    <span role={status === "saved" ? "status" : undefined}>{label}</span>
   </button>;
 }
 
@@ -217,13 +213,9 @@ function QuotaSettingsForm({ initial, ring, language, surface, backButton }: {
     }
   }
 
-  return <form ref={formRef} aria-label={text.settings} className="group/settings @container grid gap-2 text-xs leading-4" noValidate onSubmit={event => { void save(event); }} lang={locale}
+  return <form ref={formRef} aria-label={text.settings} className="group/settings flex min-h-0 flex-col leading-4" noValidate onSubmit={event => { void save(event); }} lang={locale}
     onPointerDownCapture={event => { event.currentTarget.dataset.pointer = ""; }}>
-    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      {backButton}
-      <SaveButton status={status} dirty={dirty} text={text} />
-    </div>
-    <fieldset disabled={status === "saving"} className="grid min-w-0 gap-2.5 disabled:opacity-60">
+    <CardBody><fieldset disabled={status === "saving"} className="grid min-w-0 gap-2.5 disabled:opacity-60">
       <RingChoices ring={ring} chosen={draft.ringWindows} colors={draft.ringColors} hidden={draft.hiddenWindows} style={draft.indicator} language={locale}
         onChange={ringWindows => edit({ ringWindows })} onColors={ringColors => edit({ ringColors })} onHidden={hiddenWindows => edit({ hiddenWindows })}
         onStyle={indicator => edit({ indicator })} />
@@ -250,7 +242,11 @@ function QuotaSettingsForm({ initial, ring, language, surface, backButton }: {
         <PlacementToggle label={text.chat} name={text.chatName} checked={draft.showInChat} onChange={showInChat => edit({ showInChat })} />
         <PlacementToggle label={text.sidebar} name={text.sidebarName} checked={draft.showInSidebar} onChange={showInSidebar => edit({ showInSidebar })} />
       </div>
-    </fieldset>
-    {status === "failed" && <p role="alert" className="text-destructive">{text.failed}</p>}
+    </fieldset></CardBody>
+    {status === "failed" && <p role="alert" className="shrink-0 px-(--quota-card-x) pb-2 text-destructive">{text.failed}</p>}
+    <CardActions>
+      {backButton}
+      <SaveButton status={status} dirty={dirty} text={text} />
+    </CardActions>
   </form>;
 }

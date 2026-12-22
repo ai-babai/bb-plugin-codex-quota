@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { usePortalScopeProps } from "./portal-scope";
+import { QuotaSheet, useIsPhone } from "./quota-sheet";
 
 interface QuotaPopoverProps {
   surface?: "chat" | "sidebar";
@@ -37,7 +38,17 @@ function useInsideTouchFocus() {
   return { start, end, keepOpen };
 }
 
-export function QuotaPopover({ label, title, trigger, children, onRefresh, surface = "chat" }: QuotaPopoverProps) {
+const triggerClass = "-m-1 inline-flex size-8 shrink-0 cursor-pointer select-none items-center justify-center rounded-full transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A bottom sheet on phones; elsewhere a card above the chat's footer or beside the sidebar. */
+export function QuotaPopover(props: QuotaPopoverProps) {
+  const { label, title, trigger, children, onRefresh } = props;
+  return useIsPhone()
+    ? <QuotaSheet label={label} title={title} trigger={trigger} triggerClass={triggerClass} onPress={() => onRefresh("press")}>{children}</QuotaSheet>
+    : <FloatingCard {...props} />;
+}
+
+function FloatingCard({ label, title, trigger, children, onRefresh, surface = "chat" }: QuotaPopoverProps) {
   const scope = usePortalScopeProps();
   const insideTouch = useInsideTouchFocus();
   const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
@@ -69,7 +80,7 @@ export function QuotaPopover({ label, title, trigger, children, onRefresh, surfa
     setMode(open ? "pinned" : "closed");
   }}>
     <Popover.Trigger aria-label={label} onClick={() => onRefresh("press")}
-      className="-m-1 inline-flex size-8 shrink-0 cursor-pointer select-none items-center justify-center rounded-full transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={triggerClass}
       onPointerEnter={event => {
         cancelClose();
         if (event.pointerType === "touch") return;
@@ -83,14 +94,13 @@ export function QuotaPopover({ label, title, trigger, children, onRefresh, surfa
       {trigger}
     </Popover.Trigger>
     <Popover.Portal>
-      {/* On phones BB enlarges the text scale; the card gets more width and a step smaller text instead,
-          so limits read on one line without wrapping. */}
       <Popover.Content {...scope} tabIndex={-1}
         side={surface === "sidebar" ? "right" : "top"} align="end"
-        sideOffset={surface === "sidebar" ? 1 : 8} collisionPadding={surface === "sidebar" ? 8 : 0}
-        style={surface === "sidebar" ? {
+        sideOffset={surface === "sidebar" ? 1 : 8} collisionPadding={8}
+        style={{
           maxWidth: "min(calc(100vw - 2rem), var(--radix-popover-content-available-width))",
-        } : undefined}
+          maxHeight: "var(--radix-popover-content-available-height)",
+        }}
         aria-label={title} onPointerEnter={cancelClose} onPointerLeave={closeAfterLeave}
         onTouchStartCapture={insideTouch.start} onTouchEndCapture={insideTouch.end} onTouchCancelCapture={insideTouch.end}
         onFocusOutside={insideTouch.keepOpen}
@@ -99,9 +109,7 @@ export function QuotaPopover({ label, title, trigger, children, onRefresh, surfa
           if (!passive.current && event.target instanceof HTMLElement) event.target.focus();
         }}
         onCloseAutoFocus={event => { if (passive.current) event.preventDefault(); }}
-        className="z-50 grid w-60 max-w-[calc(100vw-2rem)] gap-2 rounded-md border border-border bg-popover p-2 text-xs text-popover-foreground shadow-md outline-none
-          [@media(width<=767px)_and_(pointer:coarse)]:w-80 [@media(width<=767px)_and_(pointer:coarse)]:p-3
-          [@media(width<=767px)_and_(pointer:coarse)]:[--text-xs:0.8125rem] [@media(width<=767px)_and_(pointer:coarse)]:[--text-sm:0.875rem]
+        className="z-50 flex w-64 flex-col rounded-md border border-border bg-popover text-xs text-popover-foreground shadow-md outline-none [--quota-card-x:0.5rem]
           data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95
           data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95
           motion-reduce:animate-none!">

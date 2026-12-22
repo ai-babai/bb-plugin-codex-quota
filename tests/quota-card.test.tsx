@@ -123,12 +123,14 @@ it("leaves limits hidden in the settings out of the card, but never one the indi
 
 it("uses the saved language and refresh triggers and marks elapsed windows stale", async () => {
   Object.assign(settings.values, { language: "ru", refreshOnHover: false, refreshOnPress: true });
-  respondWith(quota([windowData("weekly", 10, -1), windowData("daily", 20, 3)]));
+  respondWith(quota([windowData("weekly", 10, -1), windowData("daily", 10, 3)]));
   showDisk();
-  const ring = await screen.findByRole("button", { name: "Лимиты подписок: Codex, Неделя —; Codex, Сутки 20%" });
+  const ring = await screen.findByRole("button", { name: "Лимиты подписок: Codex, Неделя —; Codex, Сутки 10%" });
   rpc.call.mockClear();
   fireEvent.pointerOver(ring, { pointerType: "mouse" });
   expect(await screen.findByText("Ожидаем обновления лимитов")).toBeTruthy();
+  // 90% in 21 hours leaves 2 h 20 min of a day that has 3 hours to go.
+  expect(screen.getByText(/^Таким темпом кончится через/).textContent?.replace(/\s+/g, " ")).toMatch(/через 2 ч 2[01] мин$/);
   expect(screen.getByRole("meter", { name: "Неделя: осталось" }).closest(".grid")
     ?.querySelector("[data-codex-quota-remaining]")?.textContent).toBe("10% осталось · устарело");
   expect(rpc.call).not.toHaveBeenCalledWith("quota", threadRefresh());

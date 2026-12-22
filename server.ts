@@ -52,52 +52,62 @@ function subscriptionId(pluginId: string, providerId: string) {
  * `provider-usage.v1` contract joins automatically, so a new provider needs no code here.
  */
 function createRegistry(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
-  const collectors = new Map<string, RegisteredCollector>();
+  const own = new Map<string, RegisteredCollector>();
   for (const adapter of adapters) {
     const { id, label, brand = id } = adapter;
-    if (collectors.has(id)) throw new Error(`Duplicate quota provider: ${id}`);
+    if (own.has(id)) throw new Error(`Duplicate quota provider: ${id}`);
     const collector = adapter.create(bb);
     const provider = { id, label, brand, capabilities: { resets: Boolean(collector.readAvailableResets) } };
-    collectors.set(id, { collector, provider });
+    own.set(id, { collector, provider });
   }
 
-  // Concurrent lookups after a restart share one discovery pass.
+  // Concurrent lookups share one discovery pass. It takes no caller's abort signal: one closed
+  // page must not cut the list short for the others.
+  let published = new Map<string, ReadonlyMap<string, RegisteredCollector>>();
   let pending: Promise<void> | null = null;
-  function discover(signal?: AbortSignal) {
-    pending ??= scan(signal).finally(() => { pending = null; });
+  function discover() {
+    pending ??= scan().finally(() => { pending = null; });
     return pending;
   }
 
-  async function scan(signal?: AbortSignal) {
+  /** A plugin that is gone takes its subscriptions along; one that is present keeps those it reported. */
+  async function scan() {
     let methods: { pluginId: string }[];
     try {
-      methods = await bb.sdk.plugins.experimental_discoverRpc({ method: listMethod, signal });
+      methods = await bb.sdk.plugins.experimental_discoverRpc({ method: listMethod });
     } catch { return; }
-    for (const pluginId of new Set(methods.map(method => method.pluginId))) {
-      let resources;
-      try {
-        ({ resources } = await listResources(bb, pluginId, signal));
-      } catch { continue; }
-      for (const resource of resources) {
-        const id = subscriptionId(pluginId, resource.providerId);
-        if (collectors.has(id)) continue;
-        const source = { pluginId, providerId: resource.providerId };
+    const pluginIds = [...new Set(methods.map(method => method.pluginId))];
+    published = new Map(await Promise.all(pluginIds.map(async pluginId => [pluginId, await publishedBy(pluginId)] as const)));
+  }
+
+  async function publishedBy(pluginId: string) {
+    const collectors = new Map(published.get(pluginId));
+    try {
+      const { resources } = await listResources(bb, pluginId);
+      for (const { providerId, label = providerId } of resources) {
+        const id = subscriptionId(pluginId, providerId);
+        if (own.has(id) || collectors.has(id)) continue;
         collectors.set(id, {
-          provider: { id, label: resource.label ?? resource.providerId, brand: resource.providerId, capabilities: { resets: false } },
-          collector: usageCollector(bb, source, resource.label ?? resource.providerId),
+          provider: { id, label, brand: providerId, capabilities: { resets: false } },
+          collector: usageCollector(bb, { pluginId, providerId }, label),
         });
       }
-    }
+    } catch { /* Keep what this plugin reported before. */ }
+    return collectors;
+  }
+
+  function all() {
+    return new Map([own, ...published.values()].flatMap(collectors => [...collectors]));
   }
 
   return {
-    async list(signal?: AbortSignal) {
-      await discover(signal);
-      return [...collectors.values()].map(({ provider }) => provider);
+    async list() {
+      await discover();
+      return [...all().values()].map(({ provider }) => provider);
     },
-    async get(id: string, signal?: AbortSignal) {
-      if (!collectors.has(id)) await discover(signal);
-      return collectors.get(id);
+    async get(id: string) {
+      if (!all().has(id)) await discover();
+      return all().get(id);
     },
   };
 }
@@ -127,18 +137,18 @@ function observePendingHosts(bb: BbPluginApi) {
 
 // Any subscription can be read for a chat: the chat only supplies the machine.
 async function resolveTarget(
-  bb: BbPluginApi, registry: Registry, location: QuotaLocation, pendingHosts: ReadonlyMap<string, string>, signal: AbortSignal,
+  bb: BbPluginApi, registry: Registry, location: QuotaLocation, pendingHosts: ReadonlyMap<string, string>,
 ): Promise<QuotaTarget | null> {
   if ("threadId" in location) {
     const { threadId, providerId } = location;
     const thread = await bb.sdk.threads.get({ threadId });
-    const registered = await registry.get(providerId ?? thread.providerId, signal);
+    const registered = await registry.get(providerId ?? thread.providerId);
     if (thread.environmentId) return resolveEnvironmentTarget(bb, registered, { threadId, environmentId: thread.environmentId });
     const hostId = pendingHosts.get(threadId);
     return registered && hostId ? { ...registered, scope: { threadId, hostId } } : null;
   }
 
-  const registered = await registry.get(location.providerId ?? "codex", signal);
+  const registered = await registry.get(location.providerId ?? "codex");
   if ("environmentId" in location) return resolveEnvironmentTarget(bb, registered, { environmentId: location.environmentId });
   return registered ? { ...registered, scope: { hostId: location.hostId } } : null;
 }
@@ -207,10 +217,10 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
     },
   });
   bb.rpc.register(rpcContract, {
-    listProviders: async (_input, { experimental_signal: signal }) => ({ providers: await registry.list(signal) }),
+    listProviders: async () => ({ providers: await registry.list() }),
     resolveSource: async (location, { experimental_signal: signal }) => {
       try {
-        const target = await resolveTarget(bb, registry, location, pendingHosts, signal);
+        const target = await resolveTarget(bb, registry, location, pendingHosts);
         if (!target) return { sourceKey: null };
         const source = await lookupSource(target, signal);
         return { sourceKey: sourceKeyFor(sourceSecret, target, source) };
@@ -220,7 +230,7 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
     },
     availableResets: async ({ includeExpiries = false, expectedSourceKey, ...location }, { experimental_signal: signal }) => {
       try {
-        const target = await resolveTarget(bb, registry, location, pendingHosts, signal);
+        const target = await resolveTarget(bb, registry, location, pendingHosts);
         if (!target?.collector.readAvailableResets) return { count: null };
         const source = expectedSourceKey === undefined ? undefined : await lookupSource(target, signal);
         if (!matchesSource(sourceSecret, target, expectedSourceKey, source)) return { count: null };
@@ -236,7 +246,7 @@ function registerPlugin(bb: BbPluginApi, adapters: readonly QuotaAdapter[]) {
     },
     quota: async ({ refresh, expectedSourceKey, ...location }, { experimental_signal: signal }): Promise<Quota> => {
       try {
-        const target = await resolveTarget(bb, registry, location, pendingHosts, signal);
+        const target = await resolveTarget(bb, registry, location, pendingHosts);
         if (!target) return { account: null, error: "unavailable" };
         const result = await target.collector.readQuota({ ...target.scope, refresh, signal });
         if (!matchesSource(sourceSecret, target, expectedSourceKey, result.source)) {

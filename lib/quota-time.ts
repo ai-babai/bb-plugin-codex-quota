@@ -43,6 +43,23 @@ function windowHours(window: QuotaWindow) {
   return window.kind === "custom" ? undefined : standardWindows[window.kind].hours;
 }
 
+/** How early in a window, as a share of its length, the pace says too little about the rest of it. */
+const earlyShare = 0.1;
+/** Running out this little before the reset, as a share of the time left, is as good as lasting until it. */
+const closeShare = 0.05;
+
+/**
+ * Milliseconds until the quota runs out at the window's average pace so far. Null when it lasts about
+ * until the reset, is already spent, or the window is too young or unknown to tell.
+ */
+export function runsOutIn(window: QuotaWindow, now: number) {
+  const timeLeft = timeLeftPercent(window, now);
+  if (timeLeft === null || timeLeft > 100 * (1 - earlyShare)) return null;
+  const until = Date.parse(window.resetsAt!) - now;
+  const left = window.remaining / (100 - window.remaining) * until * (100 - timeLeft) / timeLeft;
+  return left > 0 && left < until * (1 - closeShare) ? left : null;
+}
+
 /** Share of the window's time still ahead, 0 to 100, or null when the period or reset is unknown. */
 export function timeLeftPercent(window: QuotaWindow, now: number) {
   const hours = windowHours(window);

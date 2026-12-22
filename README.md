@@ -40,9 +40,11 @@ With two limits the ring splits into a left and a right half that fill from the 
 
 Hover over the indicator, tap it on a phone, or focus it and press **Enter** to open the card. Each subscription lists its plan and every limit: what is left, a bar with the same time band, the countdown and the reset time. A weekly limit for one model, such as Opus, is named after it, and the general weekly limit then reads **all models**. For Codex, the lightning bolt shows the available manual resets; hover over or tap it to see when they expire. **Esc** closes the card.
 
+The card opens above the prompt or beside the sidebar, wherever you opened it. On a phone it is a sheet right above the indicator, with the buttons within reach of your thumb. The indicator stays in place, so a second tap on it closes the card. When a quota will not last until its reset, a line under the bar says when it runs out at the average pace so far. A reading older than five minutes shows its age, and **Refresh** asks for a new one.
+
 ## Choose limits, style and colours
 
-Open the card and select the gear.
+Open the card and select **Settings** at the bottom left. **Back** takes its place, and **Save** appears at the bottom right.
 
 1. **Pick the limits.** Tick them under **More limits**: up to four for the ring, five for columns. Without a choice the indicator shows two: the first limit of each of the first two subscriptions.
 2. **Pick the style.** **Ring** or **Columns**. Each button previews your limits as they will look.

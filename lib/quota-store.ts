@@ -4,7 +4,7 @@ import { isFresh } from "./quota-time";
 
 type Rpc = PluginRpcClient<typeof rpcContract>;
 export type QuotaSnapshot = { data: Quota | null; sourceKey: string | null; now: number; loading: boolean };
-type Options = { intervalSeconds: number; confirmedProvider: boolean };
+type Options = { intervalSeconds: number };
 type Request = { refresh: boolean; promise: Promise<Quota | null> };
 type Task = { refresh: boolean; promise: Promise<void>; phase: "resolve" | "read" | "wait" };
 type Source = {
@@ -231,7 +231,7 @@ function scheduleUnresolved(member: QuotaSubscription, enabled: boolean) {
     window.clearInterval(entry.timer);
     entry.interval = interval;
     if (interval) entry.timer = window.setInterval(() => {
-      if (!document.hidden) for (const subscriber of entry!.members) void subscriber.load();
+      if (!document.hidden) for (const subscriber of entry!.members) void subscriber.load(false, 1);
     }, interval * 1000);
   }
   if (!entry.members.size) unresolved.delete(key);
@@ -244,8 +244,7 @@ function snapshotFor(source: Source | null, waiting: boolean): QuotaSnapshot {
 }
 
 /** Each subscription gets one fresh read when an indicator first shows it; polling keeps it current. */
-function claimStartup(member: QuotaSubscription, source: Source) {
-  if (!member.options.confirmedProvider) return false;
+function claimStartup(source: Source) {
   const needed = !source.confirmed;
   source.confirmed = true;
   return needed;
@@ -287,7 +286,7 @@ export class QuotaSubscription {
     this.detach();
     this.source = sourceKey ? sourceFor(sourceKey) : null;
     if (this.source) {
-      this.confirmedStartup = claimStartup(this, this.source);
+      this.confirmedStartup = claimStartup(this.source);
       this.source.members.add(this); schedule(this.source); publish(this.source);
     }
     else this.publish();
@@ -348,8 +347,8 @@ export class QuotaSubscription {
     });
   }
 
-  private async locate(generation: number, refresh: boolean) {
-    for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+  private async locate(generation: number, refresh: boolean, attempts: number) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       if (attempt) await this.pause(retryDelays[attempt - 1]);
       if (!this.active || generation !== this.generation) return;
       const ready = await this.resolve(resolveSource(this, refresh), () => generation === this.generation);
@@ -358,7 +357,8 @@ export class QuotaSubscription {
     }
   }
 
-  async load(refresh = false) {
+  /** `attempts` bounds the search for a source. A poll asks once: its next turn is the retry. */
+  async load(refresh = false, attempts = retryDelays.length + 1) {
     const generation = ++this.generation;
     this.cancelRetry();
     this.waiting = true;
@@ -366,7 +366,7 @@ export class QuotaSubscription {
     try {
       if (this.source) await runTask(this.source, refresh, true);
       else {
-        await this.locate(generation, refresh);
+        await this.locate(generation, refresh, attempts);
       }
     } finally {
       if (this.active && generation === this.generation) { this.waiting = false; this.publish(); }
@@ -382,14 +382,9 @@ export class QuotaSubscription {
   }
 
   configure(options: Options) {
-    const wasConfirmed = this.options.confirmedProvider;
     this.options = options;
     scheduleUnresolved(this, this.active && this.source === null);
     if (this.source) schedule(this.source);
-    if (this.active && !wasConfirmed && this.source) {
-      this.confirmedStartup ||= claimStartup(this, this.source);
-      if (this.confirmedStartup) void this.load(true);
-    }
   }
 
   private resume() { if (!document.hidden) void this.load(); }

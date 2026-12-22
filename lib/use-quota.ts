@@ -53,11 +53,11 @@ export function useQuotaProviders(selectionKey?: string) {
 }
 
 // Bindings are scope-specific; readings, requests and timers are source-specific.
-export function useQuota(location: QuotaLocation, intervalSeconds = 120, confirmedProvider = true) {
+export function useQuota(location: QuotaLocation, intervalSeconds = 120) {
   const rpc = useRpc<typeof rpcContract>();
   const key = quotaLocationKey(location);
-  const subscription = useMemo(() => new QuotaSubscription(rpc, location, { intervalSeconds, confirmedProvider }), [rpc, key]);
+  const subscription = useMemo(() => new QuotaSubscription(rpc, location, { intervalSeconds }), [rpc, key]);
   const snapshot = useSyncExternalStore(subscription.subscribe, subscription.getSnapshot);
-  useEffect(() => { subscription.configure({ intervalSeconds, confirmedProvider }); }, [subscription, intervalSeconds, confirmedProvider]);
+  useEffect(() => { subscription.configure({ intervalSeconds }); }, [subscription, intervalSeconds]);
   return { ...snapshot, load: subscription.load };
 }
