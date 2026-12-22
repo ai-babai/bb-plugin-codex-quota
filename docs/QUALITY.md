@@ -70,6 +70,7 @@ functions and a sample of uncovered changed lines. Full results are in
 ## Mutation tests
 
 Run `npm run test:mutation` to check whether the tests detect changes in
-`lib/quota-time.ts`, which controls countdown rounding and quota freshness.
+`lib/quota-time.ts`, which controls countdown rounding, quota freshness, limit
+names and the forecast of when a quota runs out.
 Stryker runs the Vitest suite against those changes. The separate CI job
 requires a mutation score of at least 95% and at least one scored mutation.
